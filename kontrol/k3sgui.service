@@ -1,0 +1,15 @@
+[Unit]
+Description=Web kontrol pengujian K3s (posttest)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=k3sgui
+Group=k3sgui
+ExecStart=/usr/bin/python3 /opt/k3sgui/kontrol.py
+Restart=on-failure
+RestartSec=3
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

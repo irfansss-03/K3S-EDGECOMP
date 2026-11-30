@@ -1,0 +1,897 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-ui-v2
+data:
+  default.conf.template: |
+    server {
+        listen 80;
+        root /usr/share/nginx/html;
+        index index.html;
+        charset utf-8;
+
+        location = /info {
+            access_log off;
+            keepalive_timeout 0;
+            default_type application/json;
+            add_header Cache-Control "no-store";
+            return 200 '{"pod":"$hostname","node":"${NODE_NAME}","versi":"${APP_VERSION}"}';
+        }
+    }
+  index.html: |
+    <!doctype html>
+    <html lang="id">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Posttest K3s</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+    <style>
+      :root { --aksen:#22e4ff; --pink:#ff4fd8; --ungu:#9d6bff; --teks:#f2f0ff; --redup:#a9a3d1; --kaca:rgba(22,14,52,.55); --tepi:rgba(170,140,255,.28); }
+      * { box-sizing:border-box; margin:0; padding:0; }
+      body { background:#07041a; color:var(--teks); font-family:'Space Grotesk',system-ui,sans-serif; height:100vh; overflow:hidden; }
+      #panggung { position:fixed; inset:0; cursor:grab; touch-action:none; background:radial-gradient(ellipse at 50% 20%,#2a1263 0%,#0d0730 45%,#05030f 100%); }
+      #panggung canvas { display:block; }
+      .kaca { background:var(--kaca); border:1px solid var(--tepi); border-radius:18px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); box-shadow:0 8px 40px rgba(0,0,0,.35),inset 0 0 24px rgba(157,107,255,.09); }
+      header { position:fixed; top:12px; left:12px; right:12px; display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; justify-content:space-between; padding:11px 18px; z-index:3; }
+      h1 { font-size:21px; letter-spacing:-.01em; background:linear-gradient(90deg,#22e4ff,#9d6bff 50%,#ff4fd8); -webkit-background-clip:text; background-clip:text; color:transparent; }
+      header p { color:var(--redup); font-size:12.5px; }
+      #kananAtas { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+      #keKontrol { font-weight:700; font-size:13px; padding:8px 16px; border-radius:99px; text-decoration:none; color:#12052e; background:linear-gradient(90deg,#22e4ff,#ff4fd8); }
+      #keKontrol[hidden] { display:none; }
+      #versi { font-weight:700; font-size:13px; padding:7px 15px; border-radius:99px; border:1.5px solid var(--aksen); color:var(--aksen); box-shadow:0 0 18px -3px var(--aksen),inset 0 0 12px -5px var(--aksen); }
+      aside { position:fixed; top:86px; right:12px; bottom:78px; width:262px; padding:13px; overflow-y:auto; z-index:3; scrollbar-width:thin; }
+      aside h2 { font-size:10.5px; text-transform:uppercase; letter-spacing:.14em; color:var(--redup); margin:13px 0 7px; }
+      aside h2:first-child { margin-top:0; }
+      .angka { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+      .angka div { border-radius:12px; padding:8px 2px; text-align:center; background:rgba(255,255,255,.045); }
+      .angka b { display:block; font-size:22px; color:var(--aksen); text-shadow:0 0 14px var(--aksen); }
+      .angka span { font-size:10px; color:var(--redup); }
+      .pod { border-radius:10px; padding:6px 10px; margin-bottom:5px; font-size:11.5px; background:rgba(255,255,255,.045); border-left:3px solid var(--aksen); }
+      .pod b { font-family:ui-monospace,monospace; font-weight:600; }
+      .pod span { display:block; color:var(--redup); }
+      #log { font-size:11.5px; list-style:none; }
+      #log li { padding:4px 0; border-bottom:1px solid rgba(255,255,255,.07); }
+      #log time { color:var(--ungu); margin-right:6px; }
+      button { width:100%; margin-top:11px; padding:9px; font:inherit; font-size:12.5px; font-weight:700; color:#12052e; background:linear-gradient(90deg,#22e4ff,#ff4fd8); border:0; border-radius:99px; cursor:pointer; }
+      footer { position:fixed; left:12px; right:12px; bottom:12px; padding:9px 14px; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; justify-content:space-between; z-index:3; }
+      #alur { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; font-weight:700; }
+      #alur span { padding:5px 11px; border-radius:99px; border:1px solid var(--tepi); color:var(--redup); transition:all .18s; }
+      #alur span.nyala { color:#12052e; background:var(--aksen); border-color:var(--aksen); box-shadow:0 0 18px var(--aksen); }
+      #alur i { color:var(--ungu); font-style:normal; }
+      footer small { color:var(--redup); font-size:10.5px; max-width:640px; line-height:1.45; }
+      #gagal { display:none; position:absolute; inset:0; align-items:center; justify-content:center; text-align:center; padding:30px 300px 30px 30px; color:var(--redup); }
+      #kontrol { display:none; position:fixed; top:86px; left:12px; bottom:78px; width:236px; padding:13px; overflow-y:auto; z-index:3; scrollbar-width:thin; }
+      body.kontrol #kontrol { display:block; }
+      body.kontrol aside#panel { width:236px; }
+      #kontrol h2 { font-size:10.5px; text-transform:uppercase; letter-spacing:.14em; color:var(--redup); margin:13px 0 7px; }
+      #kontrol h2:first-child { margin-top:0; }
+      #kontrol button { margin-top:0; padding:7px 10px; font-size:11.5px; border-radius:10px; }
+      #kontrol button.sekunder { background:transparent; color:var(--teks); border:1px solid var(--tepi); }
+      #kontrol button.bahaya { background:rgba(255,80,110,.16); color:#ff9db0; border:1px solid #ff506e; }
+      #kontrol button.pulih { background:rgba(90,255,150,.14); color:#9dffc0; border:1px solid #45e083; }
+      #kontrol button:disabled { opacity:.38; cursor:not-allowed; }
+      .node { border-radius:11px; padding:8px 9px; margin-bottom:6px; background:rgba(255,255,255,.045); }
+      .node .atas { display:flex; justify-content:space-between; gap:6px; font-size:12px; font-weight:700; margin-bottom:6px; }
+      .node em { font-style:normal; font-size:10.5px; color:#9dffc0; white-space:nowrap; }
+      .node.mati em { color:#ff8fa3; }
+      .node.ragu em { color:#b8b2d8; }
+      .node.proses em { color:#ffd166; }
+      .ket { display:block; font-size:10.5px; line-height:1.35; color:#ffd166; margin:-2px 0 6px; }
+      .ket:empty, .saran:empty { display:none; }
+      .saran { font-size:11px; line-height:1.45; color:#ffd166; margin:2px 0 4px; }
+      .node .baris { margin-bottom:0; }
+      .baris { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+      #kontrol, aside { scrollbar-color:rgba(157,107,255,.55) transparent; }
+      button:disabled { opacity:.45; cursor:not-allowed; }
+      .baris b { flex:1; text-align:center; font-size:13px; }
+      #perintah { list-style:none; font:10.5px/1.45 ui-monospace,monospace; color:#cfc6ff; }
+      #perintah li { padding:3px 0; border-bottom:1px solid rgba(255,255,255,.07); word-break:break-word; }
+      .pod { position:relative; }
+      .pod button { position:absolute; top:6px; right:6px; width:auto; margin:0; padding:2px 8px; font-size:10.5px; background:rgba(255,80,110,.18); color:#ff9db0; border:1px solid #ff506e; }
+      @media (max-width:760px) {
+        #kontrol { position:static; width:auto; margin:10px; }
+        body.kontrol aside#panel { width:auto; }
+        body { height:auto; overflow:auto; }
+        #panggung { position:relative; height:62vh; }
+        header, aside, footer { position:static; width:auto; margin:10px; }
+        #gagal { padding:30px; }
+      }
+    </style>
+    </head>
+    <body>
+    <header class="kaca">
+      <div>
+        <h1>W. EdgeComputing</h1>
+        <p>Kelompok 3 &middot; Nginx di K3s pada Raspberry Pi 5</p>
+      </div>
+      <div id="kananAtas"><a id="keKontrol" hidden>&#128272; Login panel kontrol</a><div id="versi">Menghubungi Pod...</div></div>
+    </header>
+    <section id="panggung">
+      <div id="gagal">Gambar 3D tidak bisa dimuat (three.js butuh internet dan WebGL). Daftar Pod di panel tetap berjalan.</div>
+    </section>
+    <nav id="kontrol" class="kaca">
+      <h2>Kontrol pengujian</h2>
+      <button id="pulihkan">Pulihkan semua (siap demo)</button>
+      <div id="daftarNode" style="margin-top:9px"></div>
+      <p id="saran" class="saran"></p>
+      <h2>Jumlah Pod</h2>
+      <div class="baris"><button id="kurang" class="sekunder">&minus;</button><b id="replika">-</b><button id="tambah" class="sekunder">+</button></div>
+      <h2>Versi aplikasi</h2>
+      <div class="baris"><button id="v1" class="sekunder">Versi 1</button><button id="v2" class="sekunder">Update v2</button></div>
+      <button id="reset" class="sekunder">Reset web: v1, 2 Pod</button>
+      <h2>Perintah yang dijalankan</h2>
+      <ul id="perintah"></ul>
+      <form method="post" action="/logout" style="margin-top:12px"><button type="submit" class="sekunder">Keluar</button></form>
+    </nav>
+    <aside class="kaca" id="panel">
+      <h2>Live dari browser</h2>
+      <div class="angka">
+        <div><b id="nPod">0</b><span id="labelPod">Pod menjawab</span></div>
+        <div><b id="nNode">0</b><span id="labelNode">Node melayani</span></div>
+        <div><b id="nReq">0</b><span>Request OK</span></div>
+      </div>
+      <h2>Pod aktif</h2>
+      <div id="daftar"></div>
+      <p id="menunggu" class="saran"></p>
+      <h2>Kejadian</h2>
+      <ul id="log"></ul>
+      <button id="jeda">Jeda request</button>
+      <button id="lambat">Paket: normal</button>
+    </aside>
+    <footer class="kaca">
+      <div id="alur">
+        <span id="a0">&#128187; Laptop</span><i>&rarr;</i><span id="a1">&#127760; Internet</span><i>&rarr;</i><span id="a2">&#129504; Server</span><i>&rarr;</i><span id="a3">&#128230; Pod di agent</span>
+      </div>
+      <small>Garis ungu putus-putus: server mengatur agent. Amplop REQ: request, amplop 200: jawaban, amplop merah: gagal. Ilustrasi untuk akses lewat IP server; pembagian ke Pod dilakukan Service di node. &ldquo;Internet&rdquo; = jaringan laptop ke server (Tailscale/LAN).</small>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+    (function () {
+      var JEDA_MS = 350, HILANG_MS = 9000, WARNA = { '1': '#22e4ff', '2': '#a6ff4d' };
+      var AGEN = {
+        'raspberrypi-a': { sub: 'agent 1 · Pi 5', x: -3.9 },
+        'raspberrypi-b': { sub: 'agent 2 · Pi 5', x: 6.3 }
+      };
+      var SERVER_NAMA = 'sirpannpi';
+      var pods = new Map(), total = 0, gagalBeruntun = 0, berhenti = false, sudahStabil = false, mulai = 0;
+      var el = function (id) { return document.getElementById(id); };
+      function warna(v) { return WARNA[v] || '#ffb347'; }
+      function pendek(n) { return n.split('-').pop(); }
+
+      function catat(teks) {
+        var li = document.createElement('li'), t = document.createElement('time');
+        t.textContent = new Date().toLocaleTimeString('id-ID');
+        li.appendChild(t); li.appendChild(document.createTextNode(teks));
+        el('log').prepend(li);
+        while (el('log').children.length > 12) el('log').lastChild.remove();
+      }
+      var timerAlur = [];
+      function nyala(i) {
+        el('a' + i).classList.add('nyala');
+        clearTimeout(timerAlur[i]);
+        timerAlur[i] = setTimeout(function () { el('a' + i).classList.remove('nyala'); }, 260);
+      }
+
+      /* ================= 3D ================= */
+      var T = window.THREE, scene, camera, renderer, wadah = el('panggung');
+      var laju = 1, papan = {}, paket = [], aliran = [], putar = [], sudutX = 0, sudutY = 0, diputar = false, px = 0, py = 0;
+      var P = {}, KURVA = {}, texGlow;
+
+      function v3(x, y, z) { return new T.Vector3(x, y, z); }
+      function teksturGlow() {
+        var c = document.createElement('canvas'); c.width = c.height = 128;
+        var g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+        return new T.CanvasTexture(c);
+      }
+      function glow(warnaHex, ukuran, opasitas, induk) {
+        var s = new T.Sprite(new T.SpriteMaterial({ map: texGlow, color: warnaHex, transparent: true, opacity: opasitas, blending: T.AdditiveBlending, depthWrite: false }));
+        s.scale.set(ukuran, ukuran, 1); (induk || scene).add(s); return s;
+      }
+      var cacheAmplop = {};
+      function teksturAmplop(warnaIsi, teks) {
+        var kunci = warnaIsi + teks;
+        if (cacheAmplop[kunci]) return cacheAmplop[kunci];
+        var c = document.createElement('canvas'); c.width = 160; c.height = 128;
+        var g = c.getContext('2d');
+        g.lineJoin = 'round';
+        g.fillStyle = warnaIsi; g.strokeStyle = '#ffffff'; g.lineWidth = 6;
+        g.fillRect(10, 8, 140, 84); g.strokeRect(10, 8, 140, 84);
+        g.strokeStyle = 'rgba(20,8,50,.75)'; g.lineWidth = 5;
+        g.beginPath(); g.moveTo(12, 11); g.lineTo(80, 57); g.lineTo(148, 11); g.stroke();
+        g.beginPath(); g.moveTo(12, 89); g.lineTo(58, 44); g.moveTo(148, 89); g.lineTo(102, 44); g.stroke();
+        g.fillStyle = 'rgba(8,4,28,.88)'; g.fillRect(36, 96, 88, 30);
+        g.fillStyle = '#ffffff'; g.font = '700 25px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(teks, 80, 112);
+        return (cacheAmplop[kunci] = new T.CanvasTexture(c));
+      }
+      function amplop(warnaIsi, teks) {
+        var s = new T.Sprite(new T.SpriteMaterial({ map: teksturAmplop(warnaIsi, teks), transparent: true, depthTest: false }));
+        s.scale.set(1.25, 1, 1); s.renderOrder = 30; scene.add(s); return s;
+      }
+      function kirimGagal() {
+        if (!renderer || paket.length > 9) return;
+        paket.push({ s: amplop('#ff4d6d', 'GAGAL'), nama: null, t: 0, balik: false });
+      }
+      function bulat(g, x, y, w, h, r) {
+        g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+        g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+      }
+      function label(judul, sub, warnaTepi, lebar, rasio) {
+        var c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 / rasio);
+        var g = c.getContext('2d'), h = c.height;
+        bulat(g, 5, 5, 502, h - 10, 36); g.fillStyle = 'rgba(12,6,36,.82)'; g.fill();
+        g.lineWidth = 5; g.strokeStyle = warnaTepi; g.shadowColor = warnaTepi; g.shadowBlur = 12; g.stroke(); g.shadowBlur = 0;
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#fff'; g.font = "700 " + Math.round(h * .38) + "px 'Space Grotesk',system-ui,sans-serif"; g.fillText(judul, 256, h * .36, 470);
+        g.fillStyle = warnaTepi; g.font = "500 " + Math.round(h * .25) + "px 'Space Grotesk',system-ui,sans-serif"; g.fillText(sub, 256, h * .72, 470);
+        var s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false }));
+        s.scale.set(lebar, lebar / rasio, 1); s.renderOrder = 20; return s;
+      }
+      function bahan(c, em, kuat) {
+        return new T.MeshStandardMaterial({ color: c, roughness: .35, metalness: .55, emissive: em || 0x000000, emissiveIntensity: kuat === undefined ? 1 : kuat });
+      }
+      function tepi(mesh, c, op) {
+        mesh.add(new T.LineSegments(new T.EdgesGeometry(mesh.geometry), new T.LineBasicMaterial({ color: c, transparent: true, opacity: op || .9 })));
+      }
+      function kotak(w, h, d, mat, x, y, z, induk) {
+        var m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); induk.add(m); return m;
+      }
+      function cincin(r, tebal, c, op, induk) {
+        var m = new T.Mesh(new T.TorusGeometry(r, tebal, 10, 90), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: op }));
+        induk.add(m); return m;
+      }
+      function alas(r, c, induk, y) {
+        var m = new T.Mesh(new T.CylinderGeometry(r, r * 1.06, .22, 6), new T.MeshStandardMaterial({ color: 0x160c3d, roughness: .5, metalness: .5, transparent: true, opacity: .92 }));
+        m.position.y = y; tepi(m, c); induk.add(m);
+        var s = glow(c, r * 2.9, .22, induk); s.position.y = y - .25; s.scale.y = r * .9;
+        return m;
+      }
+      function grup(pos) { var g = new T.Group(); g.position.copy(pos); scene.add(g); return g; }
+
+      function buatLaptop() {
+        var g = grup(P.laptop);
+        var dasar = kotak(2.3, .13, 1.55, bahan(0x3b2f72), 0, -.55, .15, g); tepi(dasar, 0xff4fd8);
+        var layar = new T.Group(); layar.position.set(0, -.5, -.6); layar.rotation.x = -.14; g.add(layar);
+        var bingkai = kotak(2.3, 1.5, .1, bahan(0x241a52), 0, .75, 0, layar); tepi(bingkai, 0xff4fd8);
+        kotak(2.06, 1.26, .03, new T.MeshBasicMaterial({ color: 0x1b6f9e }), 0, .75, .07, layar);
+        [0, 1, 2].forEach(function (i) { kotak(1.4 - i * .3, .09, .02, new T.MeshBasicMaterial({ color: 0x9ff3ff }), -.2, 1.05 - i * .28, .1, layar); });
+        glow(0xff4fd8, 4, .28, g);
+        var t = label('Laptop', 'browser kamu', '#ff4fd8', 3.7, 3.0); t.position.y = -1.7; g.add(t);
+      }
+      function buatInternet() {
+        var g = grup(P.net), bola = new T.Group(); g.add(bola);
+        bola.add(new T.Mesh(new T.SphereGeometry(1.06, 32, 24), new T.MeshStandardMaterial({ color: 0x2b1b7a, emissive: 0x1a0f55, roughness: .4, transparent: true, opacity: .8 })));
+        bola.add(new T.LineSegments(new T.WireframeGeometry(new T.SphereGeometry(1.1, 14, 10)), new T.LineBasicMaterial({ color: 0x6fb8ff, transparent: true, opacity: .55 })));
+        var titik = [];
+        for (var i = 0; i < 90; i++) {
+          var y = 1 - (i / 89) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+          titik.push(v3(Math.cos(a) * r * 1.16, y * 1.16, Math.sin(a) * r * 1.16));
+        }
+        bola.add(new T.Points(new T.BufferGeometry().setFromPoints(titik), new T.PointsMaterial({ color: 0xffffff, size: .07 })));
+        putar.push({ o: bola, y: .45 });
+        var c1 = cincin(1.55, .025, 0x22e4ff, .9, g); c1.rotation.set(1.2, .35, 0); putar.push({ o: c1, z: .6 });
+        var c2 = cincin(1.78, .015, 0xff4fd8, .75, g); c2.rotation.set(1.85, -.45, 0); putar.push({ o: c2, z: -.4 });
+        glow(0x6b7bff, 5.2, .45, g);
+        var t = label('Internet', 'jaringan ke server', '#7db4ff', 3.9, 3.0); t.position.y = -2.2; g.add(t);
+      }
+      function buatServer() {
+        var g = grup(P.server);
+        alas(2.15, 0x9d6bff, g, -1.15);
+        for (var i = 0; i < 3; i++) {
+          var s = kotak(2.35, .48, 1.55, bahan(0x251660, 0x130a38), 0, -.7 + i * .62, 0, g); tepi(s, 0xb48cff);
+          for (var j = 0; j < 4; j++) kotak(.11, .11, .04, new T.MeshBasicMaterial({ color: j === 0 ? 0xa6ff4d : (j === 1 ? 0x22e4ff : 0x6a55b8) }), -.95 + j * .2, -.7 + i * .62, .8, g);
+          kotak(.9, .06, .04, new T.MeshBasicMaterial({ color: 0xff4fd8 }), .5, -.7 + i * .62, .8, g);
+        }
+        var otak = new T.Mesh(new T.IcosahedronGeometry(.46, 0), bahan(0xb48cff, 0x6a2cff, .9)); otak.position.y = 1.45; tepi(otak, 0xffffff, .75); g.add(otak);
+        putar.push({ o: otak, y: 1.1, x: .5 });
+        var halo = cincin(1.0, .028, 0xff4fd8, .95, g); halo.position.y = 1.45; halo.rotation.x = 1.35; putar.push({ o: halo, z: 1.2 });
+        var pintu = cincin(1.95, .035, 0xffd166, .85, g); pintu.rotation.x = Math.PI / 2; pintu.position.y = -.98; putar.push({ o: pintu, z: .3 });
+        var cahaya = glow(0x9d6bff, 6.4, .4, g); cahaya.position.z = -.9;
+        var t = label('SERVER · ' + SERVER_NAMA, 'control plane + Service :30080', '#c9a8ff', 6.0, 3.8); t.position.set(5.0, .45, 0); g.add(t);
+      }
+      function buatAgen(nama, info) {
+        var pos = v3(info.x, -2.75, .6), g = grup(pos);
+        alas(3.35, 0x22e4ff, g, -.3);
+        var pcb = kotak(4.2, .18, 2.7, bahan(0x0c5a52, 0x062b2c), 0, -.06, 0, g); tepi(pcb, 0x4dffd2);
+        var soc = kotak(.9, .24, .9, bahan(0x14102e), -.75, .13, .3, g); tepi(soc, 0x22e4ff);
+        kotak(.6, .16, .75, bahan(0x0d0b1e), .45, .1, .3, g);
+        [-.75, .05].forEach(function (z) { tepi(kotak(.7, .5, .65, bahan(0x8f97c9), 1.75, .28, z, g), 0xffffff, .5); });
+        kotak(.72, .45, .65, bahan(0xaab2e0), 1.74, .25, .82, g);
+        for (var i = 0; i < 18; i++) kotak(.07, .24, .07, bahan(0xffd166, 0x7a5200), -1.8 + i * .17, .14, -1.15, g);
+        var t = label(nama, info.sub, '#4dffd2', 4.9, 3.6); t.position.set(0, -1.4, 1.9); g.add(t);
+        var atas = pos.clone().add(v3(0, .5, -.2));
+        var k = new T.CubicBezierCurve3(P.server.clone().add(v3(0, -1.35, .3)), v3(P.server.x, -.1, .8), v3(info.x, .55, .6), atas);
+        buatJalur(k, 0x22e4ff, .028, .35, 0);
+        var kendali = new T.CubicBezierCurve3(P.server.clone().add(v3(info.x < P.server.x ? -2.1 : 2.1, -1.1, -.4)), v3((P.server.x + info.x) / 2, .4, -2.2), v3(info.x, .2, -1.8), pos.clone().add(v3(0, .15, -1.5)));
+        var garis = new T.Line(new T.BufferGeometry().setFromPoints(kendali.getPoints(60)), new T.LineDashedMaterial({ color: 0xc77dff, dashSize: .26, gapSize: .2, transparent: true, opacity: .85 }));
+        garis.computeLineDistances(); scene.add(garis);
+        for (var n = 0; n < 2; n++) aliran.push({ s: glow(0xd9a6ff, .42, .95), k: kendali, t: n / 2, laju: .22 });
+        papan[nama] = { pos: pos, kurva: k };
+      }
+      function buatJalur(kurva, c, tebal, op, titik) {
+        scene.add(new T.Mesh(new T.TubeGeometry(kurva, 70, tebal, 8, false), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false })));
+        scene.add(new T.Mesh(new T.TubeGeometry(kurva, 70, tebal * 3.4, 8, false), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: op * .16, blending: T.AdditiveBlending, depthWrite: false })));
+        for (var i = 0; i < titik; i++) aliran.push({ s: glow(c, .34, .85), k: kurva, t: i / titik, laju: .3 });
+      }
+      function latar() {
+        var bintang = [];
+        for (var i = 0; i < 700; i++) bintang.push(v3((Math.random() - .5) * 90, Math.random() * 42 - 12, -8 - Math.random() * 40));
+        var b = new T.Points(new T.BufferGeometry().setFromPoints(bintang), new T.PointsMaterial({ color: 0xcdbcff, size: .11, transparent: true, opacity: .8 }));
+        scene.add(b);
+        var lantai = new T.GridHelper(80, 50, 0xff4fd8, 0x45248f); lantai.position.y = -4.6;
+        lantai.material.transparent = true; lantai.material.opacity = .34; scene.add(lantai);
+      }
+
+      function siapkan3D() {
+        if (!T) return false;
+        try { renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return false; }
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        wadah.appendChild(renderer.domElement);
+        scene = new T.Scene(); scene.fog = new T.Fog(0x0d0730, 38, 80);
+        camera = new T.PerspectiveCamera(38, 1, .1, 220);
+        scene.add(new T.HemisphereLight(0xd9ccff, 0x1a0b3d, .85));
+        var l1 = new T.DirectionalLight(0xffffff, .55); l1.position.set(3, 10, 9); scene.add(l1);
+        var l2 = new T.PointLight(0xff4fd8, .9, 40); l2.position.set(-9, 2, 6); scene.add(l2);
+        var l3 = new T.PointLight(0x22e4ff, .9, 40); l3.position.set(11, -1, 6); scene.add(l3);
+        texGlow = teksturGlow();
+
+        P.laptop = v3(-10.2, 2.7, 0); P.net = v3(-5.6, 3.1, 0); P.server = v3(1.2, 2.9, 0);
+        latar(); buatLaptop(); buatInternet(); buatServer();
+        KURVA.satu = new T.QuadraticBezierCurve3(P.laptop.clone().add(v3(1.3, 0, 0)), v3(-7.9, 5.1, 0), P.net.clone().add(v3(-1.25, .2, 0)));
+        KURVA.dua = new T.QuadraticBezierCurve3(P.net.clone().add(v3(1.25, .2, 0)), v3(-2.3, 5.1, 0), P.server.clone().add(v3(-1.3, .15, .3)));
+        buatJalur(KURVA.satu, 0xff4fd8, .035, .75, 4);
+        buatJalur(KURVA.dua, 0x8f8bff, .035, .75, 4);
+        Object.keys(AGEN).forEach(function (n) { buatAgen(n, AGEN[n]); });
+
+        wadah.addEventListener('pointerdown', function (e) { diputar = true; px = e.clientX; py = e.clientY; wadah.setPointerCapture(e.pointerId); });
+        wadah.addEventListener('pointerup', function () { diputar = false; });
+        wadah.addEventListener('pointercancel', function () { diputar = false; });
+        wadah.addEventListener('pointermove', function (e) {
+          if (!diputar) return;
+          sudutX = Math.max(-1, Math.min(1, sudutX - (e.clientX - px) * .005));
+          sudutY = Math.max(-.2, Math.min(.8, sudutY + (e.clientY - py) * .003));
+          px = e.clientX; py = e.clientY;
+        });
+        window.addEventListener('resize', ukur);
+        if (window.ResizeObserver) new ResizeObserver(ukur).observe(wadah);
+        ukur(); requestAnimationFrame(gambar);
+        return true;
+      }
+      function ukur() {
+        var w = wadah.clientWidth, h = wadah.clientHeight;
+        if (!w || !h) return;
+        renderer.setSize(w, h); camera.aspect = w / h;
+        var lebar = window.innerWidth > 760;
+        /* sisakan ruang untuk panel kanan, header, dan footer */
+        var pakai = document.body.classList.contains('kontrol');
+        var kiri = lebar && pakai ? 250 : 0;
+        var kanan = lebar ? (pakai ? 250 : 276) : 0, atas = lebar ? 84 : 0, bawah = lebar ? 76 : 0;
+        var bebasW = Math.max(200, w - kanan - kiri), bebasH = Math.max(200, h - atas - bawah);
+        var tanH = Math.tan(camera.fov * Math.PI / 360);
+        camera.userData.jarak = Math.max(12.7 / (tanH * camera.aspect * bebasW / w), 6.1 / (tanH * bebasH / h)) * 1.01;
+        camera.setViewOffset(w, h, (kanan - kiri) / 2, (bawah - atas) / 2, w, h);
+        camera.updateProjectionMatrix();
+      }
+      function aturPod() {
+        if (!renderer) return;
+        var per = {};
+        Array.from(pods.keys()).sort().forEach(function (nama) {
+          var p = pods.get(nama);
+          if (!papan[p.node]) {
+            if (p.node === SERVER_NAMA) {
+              papan[p.node] = { pos: v3(P.server.x - .2, 1.5, 2.6), kurva: new T.LineCurve3(P.server.clone(), v3(P.server.x, 1.8, 2.4)), diServer: true };
+            } else {
+              var urut = Object.keys(papan).filter(function (n) { return !papan[n].diServer; }).length;
+              AGEN[p.node] = { sub: 'agent tambahan', x: 16.5 + (urut - 2) * 7.4 };
+              buatAgen(p.node, AGEN[p.node]);
+            }
+          }
+          (per[p.node] = per[p.node] || []).push(p);
+        });
+        Object.keys(per).forEach(function (n) {
+          var list = per[n], kolom = Math.min(3, list.length), b = papan[n];
+          list.forEach(function (p, i) {
+            var baris = Math.floor(i / kolom), geser = i % kolom - (kolom - 1) / 2;
+            p.tujuan = v3(b.pos.x + geser * 2.95, b.pos.y + 1.55 - baris * .25, b.pos.z + .1 + baris * 2.1);
+          });
+        });
+      }
+      function balokPod(p, nama) {
+        if (!renderer) return;
+        var c = new T.Color(warna(p.versi)), g = new T.Group();
+        var isi = new T.Group(); g.add(isi);
+        var luar = new T.Mesh(new T.BoxGeometry(1.2, 1.2, 1.2), new T.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .25, transparent: true, opacity: .34, roughness: .2 }));
+        tepi(luar, c, 1); isi.add(luar);
+        var inti = new T.Mesh(new T.OctahedronGeometry(.43), new T.MeshStandardMaterial({ color: 0xffffff, emissive: c, emissiveIntensity: .85 }));
+        isi.add(inti);
+        var aura = glow(c, 3.2, .38, g);
+        var t = label(pendek(nama), 'Pod · v' + p.versi, warna(p.versi), 2.8, 2.2); t.position.y = 1.55; g.add(t);
+        g.scale.setScalar(.01); scene.add(g);
+        p.obj = g; p.isi = isi; p.luar = luar; p.inti = inti; p.aura = aura; p.denyut = 0; p.fase = Math.random() * 6;
+      }
+      function kirimPaket(nama) {
+        var p = pods.get(nama);
+        if (!renderer || !p || !p.tujuan || paket.length > 9) return;
+        paket.push({ s: amplop('#ffd166', 'REQ'), nama: nama, t: 0, balik: false, versi: p.versi });
+      }
+      var LAMA = [.28, .28, .44];
+      function posisiPaket(u, nama, out) {
+        var p = pods.get(nama), b = papan[p.node];
+        if (u < LAMA[0]) { KURVA.satu.getPoint(u / LAMA[0], out); return 1; }
+        if (u < LAMA[0] + LAMA[1]) { KURVA.dua.getPoint((u - LAMA[0]) / LAMA[1], out); return 2; }
+        var w = Math.min(1, (u - LAMA[0] - LAMA[1]) / LAMA[2]);
+        b.kurva.getPoint(w, out);
+        out.lerp(p.tujuan, w * w * w);
+        return 3;
+      }
+      var lalu = 0, tmp;
+      function gambar(waktu) {
+        var dt = Math.min(.05, (waktu - lalu) / 1000); lalu = waktu;
+        var det = waktu / 1000; tmp = tmp || new T.Vector3();
+        putar.forEach(function (r) { if (r.x) r.o.rotation.x += r.x * dt; if (r.y) r.o.rotation.y += r.y * dt; if (r.z) r.o.rotation.z += r.z * dt; });
+        aliran.forEach(function (a) { a.t = (a.t + a.laju * dt) % 1; a.k.getPoint(a.t, a.s.position); });
+        pods.forEach(function (p) {
+          if (!p.obj || !p.tujuan) return;
+          if (p.obj.scale.x < .05) p.obj.position.copy(p.tujuan);
+          p.obj.position.x += (p.tujuan.x - p.obj.position.x) * Math.min(1, dt * 6);
+          p.obj.position.z += (p.tujuan.z - p.obj.position.z) * Math.min(1, dt * 6);
+          p.obj.position.y += (p.tujuan.y + Math.sin(det * 1.8 + p.fase) * .08 - p.obj.position.y) * Math.min(1, dt * 6);
+          p.denyut = Math.max(0, p.denyut - dt * 2.4);
+          p.obj.scale.setScalar(p.obj.scale.x + (1 - p.obj.scale.x) * Math.min(1, dt * 4));
+          p.isi.scale.setScalar(1 + p.denyut * .24);
+          p.luar.rotation.y += dt * .5; p.inti.rotation.y -= dt * 1.8; p.inti.rotation.x += dt * .9;
+          p.aura.material.opacity = .34 + p.denyut * .55;
+        });
+        for (var i = paket.length - 1; i >= 0; i--) {
+          var k = paket[i], tuju = k.nama ? pods.get(k.nama) : null;
+          k.t += dt * laju * (k.nama ? (k.balik ? .95 : .7) : .9);
+          if (!k.nama) {
+            /* request gagal: berhenti di depan server, berkedip, lalu hilang */
+            var u = Math.min(1, k.t), batas = LAMA[0] + LAMA[1];
+            if (u < batas) {
+              if (u < LAMA[0]) KURVA.satu.getPoint(u / LAMA[0], k.s.position);
+              else KURVA.dua.getPoint((u - LAMA[0]) / LAMA[1], k.s.position);
+            } else {
+              KURVA.dua.getPoint(1, k.s.position);
+              k.s.material.opacity = .35 + .65 * Math.abs(Math.sin(k.t * 26));
+            }
+            if (k.t >= 1.15) { scene.remove(k.s); k.s.material.dispose(); paket.splice(i, 1); }
+            continue;
+          }
+          if (!tuju || !tuju.tujuan || k.t >= 1) {
+            if (tuju && !k.balik) {
+              tuju.denyut = 1;
+              k.balik = true; k.t = 0; k.s.material.map = teksturAmplop(warna(k.versi), '200');
+              continue;
+            }
+            scene.remove(k.s); k.s.material.dispose(); paket.splice(i, 1); continue;
+          }
+          var tahap = posisiPaket(k.balik ? 1 - k.t : k.t, k.nama, tmp);
+          k.s.position.copy(tmp);
+          if (!k.balik) { if (k.t < .06) nyala(0); nyala(tahap); }
+        }
+        var j = camera.userData.jarak || 32;
+        var ax = sudutX + (diputar ? 0 : Math.sin(det * .22) * .045), ay = .13 + sudutY;
+        var pusat = v3(.15, .45, 0);
+        camera.position.set(pusat.x + Math.sin(ax) * Math.cos(ay) * j, pusat.y + Math.sin(ay) * j, pusat.z + Math.cos(ax) * Math.cos(ay) * j);
+        camera.lookAt(pusat);
+        renderer.render(scene, camera);
+        requestAnimationFrame(gambar);
+      }
+      function buang(p) {
+        if (!p.obj) return;
+        scene.remove(p.obj);
+        p.obj.traverse(function (o) {
+          if (o.geometry && !o.isSprite) o.geometry.dispose();
+          if (o.material) { if (o.material.map && o.material.map !== texGlow) o.material.map.dispose(); o.material.dispose(); }
+        });
+      }
+
+      /* ================= mode kontrol (hanya di web kontrol port 8080) ================= */
+      var kontrol = false, token = '', cluster = null, catatanTerakhir = -1, statusNode = {}, apiTadi = true;
+      var kotakNode = {}, mengirim = {};
+
+      function gantiLabelPod(p, nama, keterangan, hex) {
+        if (!renderer || !p.obj) return;
+        if (p.tampil === keterangan + hex) return;
+        p.tampil = keterangan + hex;
+        var c = new T.Color(hex);
+        p.luar.material.color.copy(c); p.luar.material.emissive.copy(c);
+        p.luar.children[0].material.color.copy(c);
+        p.inti.material.emissive.copy(c); p.aura.material.color.copy(c);
+        if (p.tag) { p.obj.remove(p.tag); p.tag.material.map.dispose(); p.tag.material.dispose(); }
+        else { p.obj.children.filter(function (o) { return o.renderOrder === 20; }).forEach(function (o) { p.obj.remove(o); o.material.map.dispose(); o.material.dispose(); }); }
+        p.tag = label(pendek(nama), keterangan, hex, 2.8, 2.2); p.tag.position.y = 1.55; p.obj.add(p.tag);
+      }
+      function tandaMati(nama, mati, teks) {
+        if (!renderer) return;
+        var pos = nama === SERVER_NAMA ? P.server.clone().add(v3(0, .35, 1.5)) : (papan[nama] && papan[nama].pos.clone().add(v3(0, .55, 2.2)));
+        if (!pos) return;
+        statusNode[nama] = statusNode[nama] || {};
+        var d = statusNode[nama];
+        if (d.tanda && d.teks !== teks) { scene.remove(d.tanda); d.tanda.material.map.dispose(); d.tanda.material.dispose(); d.tanda = null; }
+        if (mati && !d.tanda) {
+          d.teks = teks; d.tanda = label('\u2715 ' + teks, nama, '#ff4d6d', 3.6, 3.0); d.tanda.position.copy(pos); d.tanda.renderOrder = 25; scene.add(d.tanda);
+        } else if (!mati && d.tanda) { scene.remove(d.tanda); d.tanda.material.map.dispose(); d.tanda.material.dispose(); d.tanda = null; }
+      }
+      function keadaanPod(p) {
+        var nodeSiap = cluster.nodes[p.node] === 'Ready';
+        if (!nodeSiap) return { teks: 'node mati', hex: '#ff4d6d' };
+        if (p.dihapus) return { teks: 'Terminating', hex: '#ff4d6d' };
+        if (!p.siap) return { teks: p.fase === 'Pending' ? 'Pending' : 'menyiapkan', hex: '#ffb347' };
+        return { teks: 'Pod \u00b7 v' + p.versi, hex: warna(p.versi) };
+      }
+      function sinkron(d) {
+        var ada = new Set(), berubah = false;
+        d.pods.forEach(function (x) {
+          if (!x.node) return;
+          ada.add(x.nama);
+          var p = pods.get(x.nama);
+          if (!p) {
+            p = { node: x.node, versi: x.versi, jumlah: 0 };
+            pods.set(x.nama, p); balokPod(p, x.nama); berubah = true;
+            if (sudahStabil) catat('API: Pod ' + pendek(x.nama) + ' dibuat di ' + x.node);
+          }
+          p.node = x.node; p.versi = x.versi;
+          var k = keadaanPod(x);
+          if (sudahStabil && p.keadaan && p.keadaan !== k.teks) catat('API: Pod ' + pendek(x.nama) + ' \u2192 ' + k.teks);
+          p.keadaan = k.teks; p.warnaKeadaan = k.hex; p.pakai = k.teks.indexOf('Pod') === 0;
+          gantiLabelPod(p, x.nama, k.teks, k.hex);
+        });
+        pods.forEach(function (p, nama) {
+          if (ada.has(nama)) return;
+          buang(p); pods.delete(nama); berubah = true;
+          if (sudahStabil) catat('API: Pod ' + pendek(nama) + ' sudah dihapus');
+        });
+        if (berubah) aturPod();
+        sudahStabil = true;
+      }
+      function kirimAksi(data, tanya) {
+        var kunci = data.node || 'web';
+        if (mengirim[kunci]) return;                       /* cegah klik ganda terkirim berkali-kali */
+        if (tanya && !window.confirm(tanya)) return;
+        mengirim[kunci] = true; perbaruiTombol();
+        fetch('/api/aksi', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token }, body: JSON.stringify(data) })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok) catat('Ditolak: ' + j.pesan); }); })
+          .catch(function () { catat('Server kontrol tidak menjawab'); })
+          /* jeda singkat supaya status berikutnya sudah memuat hasil aksi */
+          .finally(function () { setTimeout(function () { delete mengirim[kunci]; perbaruiTombol(); }, 1800); });
+      }
+      function sedangSibuk(n) { return !cluster || !!mengirim[n] || cluster.sibuk.indexOf(n) >= 0; }
+      function agenMati(n) {
+        var d = cluster.diminta[n];
+        return (d && d.apa === 'mati') || (cluster.api_ok && cluster.nodes[n] !== 'Ready');
+      }
+      /* kotak node dibuat sekali saja; selanjutnya hanya isinya yang diubah, supaya klik tidak hilang */
+      function buatKotakNode() {
+        var daftar = el('daftarNode');
+        [SERVER_NAMA].concat(Object.keys(AGEN)).forEach(function (n) {
+          var server = n === SERVER_NAMA;
+          var k = document.createElement('div'), atas = document.createElement('div'), a = document.createElement('span'),
+            status = document.createElement('em'), ket = document.createElement('small'), baris = document.createElement('div'),
+            mati = document.createElement('button'), hidup = document.createElement('button');
+          k.className = 'node ragu'; atas.className = 'atas'; ket.className = 'ket'; baris.className = 'baris';
+          a.textContent = n; status.textContent = 'memuat...';
+          mati.textContent = 'Matikan'; mati.className = 'bahaya'; mati.disabled = true;
+          hidup.textContent = 'Hidupkan'; hidup.className = 'pulih'; hidup.disabled = true;
+          mati.onclick = function () {
+            var pesan = server ? 'Hentikan K3s di server? Cluster tidak bisa diatur sampai dihidupkan lagi.'
+              : 'Hentikan K3s dan semua Pod di ' + n + '? Pi tetap menyala.';
+            if (!server && Object.keys(AGEN).every(function (m) { return m === n || agenMati(m); })) {
+              pesan = 'PERHATIAN: ini agent terakhir yang hidup. Web akan MATI karena tidak ada tempat untuk Pod.\n\nTetap matikan ' + n + '?';
+            }
+            kirimAksi({ aksi: 'matikan', node: n }, pesan);
+          };
+          hidup.onclick = function () { kirimAksi({ aksi: 'hidupkan', node: n }); };
+          atas.appendChild(a); atas.appendChild(status); baris.appendChild(mati); baris.appendChild(hidup);
+          k.appendChild(atas); k.appendChild(ket); k.appendChild(baris); daftar.appendChild(k);
+          kotakNode[n] = { kotak: k, status: status, ket: ket, mati: mati, hidup: hidup };
+        });
+      }
+      function isiNode(n, d) {
+        var server = n === SERVER_NAMA, minta = d.diminta[n], siap = server ? d.api_ok : d.nodes[n] === 'Ready';
+        var status = server ? (siap ? 'API aktif' : 'API mati') : (siap ? 'Ready' : (d.nodes[n] || 'tidak ada'));
+        var kelas = siap ? '' : ' mati', ket = '';
+        if (!server && !d.api_ok) { status = 'tidak diketahui'; kelas = ' ragu'; }
+        if (minta && minta.apa === 'mati') {
+          kelas = ' mati';
+          if (siap) { status = 'dimatikan'; ket = 'Server belum sadar (' + minta.detik + ' dtk). Biasanya sekitar 55 dtk.'; }
+          else if (!server && d.api_ok) ket = 'Pod pengganti biasanya dibuat sekitar 30 dtk setelah NotReady.';
+        } else if (minta && minta.apa === 'hidup' && !siap) {
+          status = 'menyala...'; kelas = ' proses'; ket = 'Menunggu siap (' + minta.detik + ' dtk).';
+        }
+        return { status: status, kelas: kelas, ket: ket };
+      }
+      function perbaruiTombol() {
+        if (!cluster || cluster.memuat) return;
+        var d = cluster, adaSibuk = d.sibuk.length > 0 || Object.keys(mengirim).length > 0;
+        [SERVER_NAMA].concat(Object.keys(AGEN)).forEach(function (n) {
+          var server = n === SERVER_NAMA, k = kotakNode[n], tunggu = sedangSibuk(n), minta = d.diminta[n];
+          var dimatikan = !!(minta && minta.apa === 'mati');
+          var sehat = !dimatikan && (server ? d.api_ok : (d.api_ok && d.nodes[n] === 'Ready'));
+          k.mati.disabled = tunggu || dimatikan;
+          k.hidup.disabled = tunggu || sehat;
+          k.hidup.textContent = tunggu ? 'Memproses...' : 'Hidupkan';
+        });
+        var bisa = d.api_ok && !sedangSibuk('web');
+        el('kurang').disabled = !bisa || d.replicas <= 1;
+        el('tambah').disabled = !bisa || d.replicas >= d.maks;
+        ['v1', 'v2', 'reset'].forEach(function (id) { el(id).disabled = !bisa; });
+        el('pulihkan').disabled = adaSibuk;
+        el('pulihkan').textContent = d.sibuk.length === 4 ? 'Sedang memulihkan...' : 'Pulihkan semua (siap demo)';
+        el('daftar').querySelectorAll('button').forEach(function (b) { b.disabled = !bisa; });
+      }
+      function gambarKontrol(d) {
+        [SERVER_NAMA].concat(Object.keys(AGEN)).forEach(function (n) {
+          var isi = isiNode(n, d), k = kotakNode[n];
+          k.kotak.className = 'node' + isi.kelas; k.status.textContent = isi.status; k.ket.textContent = isi.ket;
+        });
+        el('saran').textContent = d.api_ok ? '' : 'Server K3s tidak menjawab. Klik Hidupkan pada sirpannpi, atau Pulihkan semua.';
+        el('replika').textContent = d.replicas + ' Pod';
+        perbaruiTombol();
+        var akhir = d.catatan.length ? d.catatan[d.catatan.length - 1].id : -1;
+        if (akhir !== catatanTerakhir) {
+          catatanTerakhir = akhir;
+          el('perintah').textContent = '';
+          d.catatan.slice().reverse().forEach(function (c) {
+            var li = document.createElement('li'); li.textContent = c.jam + '  ' + c.teks; el('perintah').appendChild(li);
+          });
+        }
+      }
+      function terapkanStatus(d) {
+        token = d.token;
+        if (d.memuat) return;                              /* data belum segar: jangan menyimpulkan apa pun */
+        cluster = d;
+        var tanpaNode = d.api_ok ? d.pods.filter(function (x) { return !x.node; }).length : 0;
+        el('menunggu').textContent = tanpaNode ? tanpaNode + ' Pod menunggu node (Pending): belum ada agent yang bisa ditempati.' : '';
+        if (d.api_ok !== apiTadi) { catat(d.api_ok ? 'API server menjawab' : 'API server tidak menjawab: status cluster tidak diketahui'); apiTadi = d.api_ok; }
+        tandaMati(SERVER_NAMA, !d.api_ok, 'API MATI');
+        if (d.api_ok) {
+          Object.keys(AGEN).forEach(function (n) {
+            var siap = d.nodes[n] === 'Ready', sebelum = statusNode[n] && statusNode[n].siap;
+            if (sebelum !== undefined && sebelum !== siap) catat('API: node ' + n + ' \u2192 ' + (siap ? 'Ready' : 'NotReady'));
+            tandaMati(n, !siap, 'NotReady');
+            statusNode[n] = statusNode[n] || {}; statusNode[n].siap = siap;
+          });
+          sinkron(d);
+        }
+        gambarKontrol(d); perbaruiPanel();
+      }
+      function ambilStatus() {
+        fetch('/api/status', { cache: 'no-store' }).then(function (r) { if (r.status === 401) { location.reload(); throw 0; } return r.json(); })
+          .then(terapkanStatus).catch(function () {})
+          .finally(function () { setTimeout(ambilStatus, 1500); });
+      }
+      function cekMode() {
+        return fetch('/api/status', { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+          .then(function (d) {
+            if (d.mode !== 'kontrol') return;
+            kontrol = true; document.body.classList.add('kontrol');
+            buatKotakNode();
+            el('labelPod').textContent = 'Pod siap'; el('labelNode').textContent = 'Node dipakai';
+            ['kurang', 'tambah', 'v1', 'v2', 'reset', 'pulihkan'].forEach(function (id) { el(id).disabled = true; });
+            el('pulihkan').onclick = function () {
+              kirimAksi({ aksi: 'pulihkan' }, 'Hidupkan semua node, lalu kembalikan web ke versi 1 dengan 2 Pod? Bisa makan waktu sampai beberapa menit.');
+            };
+            el('kurang').onclick = function () { kirimAksi({ aksi: 'skala', jumlah: cluster.replicas - 1 }); };
+            el('tambah').onclick = function () { kirimAksi({ aksi: 'skala', jumlah: cluster.replicas + 1 }); };
+            el('v1').onclick = function () { kirimAksi({ aksi: 'versi', versi: '1' }); };
+            el('v2').onclick = function () { kirimAksi({ aksi: 'versi', versi: '2' }); };
+            el('reset').onclick = function () { kirimAksi({ aksi: 'reset' }, 'Kembalikan web ke versi 1 dengan 2 Pod?'); };
+            if (renderer) ukur();
+            ambilStatus();
+          })
+          .catch(function () {
+            /* di port kontrol, gagal di sini berarti gangguan sesaat: muat ulang, jangan jadi web biasa */
+            if (location.port === '8080') { setTimeout(function () { location.reload(); }, 3000); return; }
+            /* web biasa (Nginx di K3s): tampilkan tombol menuju panel kontrol di server */
+            var a = el('keKontrol'); a.href = 'http://' + location.hostname + ':8080/'; a.hidden = false;
+          });
+      }
+
+      /* ================= panel ================= */
+      var barisPod = new Map(), tandaDaftar = null;
+      function perbaruiPanel() {
+        var nodes = new Set(), versi = new Set(), daftar = el('daftar'), siap = 0;
+        var nama2 = Array.from(pods.keys()).sort();
+        /* daftar hanya dibangun ulang kalau isinya berubah; angka request cukup diperbarui di tempat */
+        var tandaBaru = JSON.stringify(nama2.map(function (n) { var p = pods.get(n); return [n, p.node, p.versi, p.keadaan]; }));
+        if (tandaBaru !== tandaDaftar) {
+          tandaDaftar = tandaBaru; daftar.textContent = ''; barisPod.clear();
+          nama2.forEach(function (nama) {
+            var p = pods.get(nama);
+            var d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span');
+            d.className = 'pod'; d.style.borderLeftColor = (kontrol && p.warnaKeadaan) || warna(p.versi);
+            b.textContent = kontrol ? pendek(nama) : nama;
+            d.appendChild(b); d.appendChild(s);
+            if (kontrol && p.pakai) {
+              var x = document.createElement('button'); x.textContent = 'hapus'; x.dataset.pod = nama; d.appendChild(x);
+            }
+            daftar.appendChild(d); barisPod.set(nama, s);
+          });
+          if (kontrol) perbaruiTombol();
+        }
+        nama2.forEach(function (nama) {
+          var p = pods.get(nama);
+          barisPod.get(nama).textContent = p.node + ' \u00b7 v' + p.versi + ' \u00b7 ' + p.jumlah + ' request' + (kontrol && p.keadaan && !p.pakai ? ' \u00b7 ' + p.keadaan : '');
+          /* di mode kontrol, Pod yang sekarat tidak ikut dihitung */
+          if (!kontrol || p.pakai) { siap++; nodes.add(p.node); versi.add(p.versi); }
+        });
+        el('nPod').textContent = siap; el('nNode').textContent = nodes.size; el('nReq').textContent = total;
+        var v = Array.from(versi).sort(), tanda = el('versi');
+        if (gagalBeruntun >= 3) { tanda.textContent = 'Web tidak menjawab'; document.documentElement.style.setProperty('--aksen', '#ff6b6b'); return; }
+        if (!v.length) return;
+        tanda.textContent = v.length > 1 ? 'Rolling update: versi ' + v.join(' + ') : (v[0] === '2' ? 'VERSI 2 (hasil rolling update)' : 'VERSI ' + v[0]);
+        document.documentElement.style.setProperty('--aksen', warna(v[v.length - 1]));
+      }
+
+      /* ================= request ke Pod ================= */
+      function terima(d) {
+        var p = pods.get(d.pod);
+        if (!p && kontrol) { total++; return; }
+        if (!p) {
+          p = { node: d.node, versi: d.versi, jumlah: 0 };
+          pods.set(d.pod, p); balokPod(p, d.pod); aturPod();
+          if (sudahStabil) catat('Pod baru: ' + pendek(d.pod) + ' di ' + d.node + ' (v' + d.versi + ')');
+        }
+        p.terakhir = Date.now(); p.jumlah++; total++;
+        if (!mulai) mulai = Date.now();
+        kirimPaket(d.pod);
+      }
+      function bersihkan() {
+        if (kontrol) return;
+        var kini = Date.now(), berubah = false;
+        pods.forEach(function (p, nama) {
+          if (kini - p.terakhir < HILANG_MS) return;
+          buang(p); pods.delete(nama); berubah = true;
+          catat('Pod ' + pendek(nama) + ' di ' + p.node + ' tidak lagi menjawab');
+        });
+        if (berubah) aturPod();
+      }
+      function minta() {
+        if (berhenti || document.hidden) { setTimeout(minta, 500); return; }
+        var batal = new AbortController(), batas = setTimeout(function () { batal.abort(); }, 2500);
+        fetch('/info?t=' + Date.now(), { cache: 'no-store', signal: batal.signal })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (d) {
+            if (gagalBeruntun >= 3) catat('Web menjawab lagi');
+            gagalBeruntun = 0; terima(d);
+          })
+          .catch(function () { gagalBeruntun++; kirimGagal(); if (gagalBeruntun === 3) catat('Request gagal berturut-turut'); })
+          .finally(function () {
+            clearTimeout(batas);
+            if (gagalBeruntun === 0) bersihkan();
+            if (!kontrol && !sudahStabil && mulai && Date.now() - mulai > 5000) { sudahStabil = true; catat('Terdeteksi ' + pods.size + ' Pod'); }
+            perbaruiPanel(); setTimeout(minta, JEDA_MS);
+          });
+      }
+
+      el('daftar').addEventListener('click', function (e) {
+        var nama = e.target.dataset && e.target.dataset.pod;
+        if (nama) kirimAksi({ aksi: 'hapus_pod', pod: nama });
+      });
+      el('lambat').addEventListener('click', function () {
+        laju = laju === 1 ? .3 : 1;
+        this.textContent = laju === 1 ? 'Paket: normal' : 'Paket: lambat';
+      });
+      el('jeda').addEventListener('click', function () {
+        berhenti = !berhenti;
+        this.textContent = berhenti ? 'Lanjutkan request' : 'Jeda request';
+        if (!berhenti) { var kini = Date.now(); pods.forEach(function (p) { p.terakhir = kini; }); }
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) { var kini = Date.now(); pods.forEach(function (p) { p.terakhir = kini; }); }
+      });
+
+      function mulaiSemua() {
+        if (!siapkan3D()) el('gagal').style.display = 'flex';
+        cekMode().then(minta);
+      }
+      /* tunggu font sebentar supaya label di kanvas memakai font yang sama */
+      var sudah = false, sekali = function () { if (!sudah) { sudah = true; mulaiSemua(); } };
+      if (document.fonts && document.fonts.load) document.fonts.load("700 40px 'Space Grotesk'").then(sekali, sekali);
+      setTimeout(sekali, 1500);
+    })();
+    </script>
+    </body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app: web
+          matchLabelKeys:
+            - pod-template-hash
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: nginx
+          image: nginx:alpine
+          env:
+            - name: APP_VERSION
+              value: "2"
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - containerPort: 80
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          readinessProbe:
+            httpGet:
+              path: /info
+              port: 80
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: html
+              mountPath: /usr/share/nginx/html
+            - name: konf
+              mountPath: /etc/nginx/templates
+      volumes:
+        - name: html
+          configMap:
+            name: web-ui-v2
+            items:
+              - key: index.html
+                path: index.html
+        - name: konf
+          configMap:
+            name: web-ui-v2
+            items:
+              - key: default.conf.template
+                path: default.conf.template
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: NodePort
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080
