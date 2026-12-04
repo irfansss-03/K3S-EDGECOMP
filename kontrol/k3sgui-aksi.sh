@@ -20,6 +20,8 @@ case "${1:-}" in
       k get pods -l app=web --no-headers -o 'custom-columns=A:.metadata.name,B:.status.phase,C:.status.containerStatuses[0].ready,D:.spec.nodeName,E:.metadata.deletionTimestamp,F:.spec.containers[0].env[0].value' 2>/dev/null | awk '{print "P", $0}'
       H=$(k get hpa web -o jsonpath='{.status.currentMetrics[0].resource.current.averageUtilization}|{.spec.metrics[0].resource.target.averageUtilization}|{.spec.maxReplicas}' 2>/dev/null)
       [ -n "$H" ] && echo "H $H"
+      S=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+      [ -n "$S" ] && echo "T $S"
     else
       echo "API 0"
     fi ;;

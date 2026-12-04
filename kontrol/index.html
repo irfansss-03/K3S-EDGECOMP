@@ -62,6 +62,18 @@
   .hpaGaris { position:absolute; top:-2px; bottom:-2px; width:2px; background:#fff; left:0%; box-shadow:0 0 6px #fff; }
   .hpaAngka { font-size:11px; font-family:ui-monospace,monospace; color:var(--redup); margin:5px 0 8px; }
   .hpaAngka b { color:var(--teks); }
+  .masukan { width:84px; padding:7px 8px; font:inherit; font-size:12.5px; color:var(--teks); background:rgba(255,255,255,.06); border:1px solid var(--tepi); border-radius:10px; }
+  #jumlahDevice { color:#4dffd2; }
+  .sensor-box { border-radius:12px; padding:9px; background:rgba(255,255,255,.045); border:1px solid rgba(34,228,255,.22); margin-bottom:6px; }
+  .sensor-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+  .sensor-grid div { text-align:center; padding:6px 4px; border-radius:9px; background:rgba(255,255,255,.04); }
+  .sensor-grid b { display:block; font-size:17px; color:var(--aksen); }
+  .sensor-grid b.warn { color:#ff8fa3; }
+  .sensor-grid span { font-size:10px; color:var(--redup); }
+  .sensor-meta { display:block; font-size:10.5px; line-height:1.4; color:var(--redup); word-break:break-word; }
+  .suhu-node { display:block; font-size:11px; font-family:ui-monospace,monospace; color:#4dffd2; margin:-2px 0 6px; }
+  .suhu-node.panas { color:#ff506e; }
+  .suhu-node.hangat { color:#ffd166; }
   .ket:empty, .saran:empty { display:none; }
   .saran { font-size:11px; line-height:1.45; color:#ffd166; margin:2px 0 4px; }
   .node .baris { margin-bottom:0; }
@@ -121,9 +133,20 @@
     <div><b id="nNode">0</b><span id="labelNode">Node melayani</span></div>
     <div><b id="nReq">0</b><span>Request OK</span></div>
   </div>
+  <h2>Sensor ESP32 (DHT22)</h2>
+  <div class="sensor-box">
+    <div class="sensor-grid">
+      <div><b id="sTemp">-</b><span>Suhu</span></div>
+      <div><b id="sHum">-</b><span>Kelembapan</span></div>
+    </div>
+    <small id="sHandler" class="sensor-meta">Menghubungi edge-api...</small>
+  </div>
   <h2>Pod aktif</h2>
   <div id="daftar"></div>
   <p id="menunggu" class="saran"></p>
+  <h2 id="judulDevice">Device terhubung</h2>
+  <p class="saran" id="jumlahDevice">menghitung...</p>
+  <div class="baris"><input id="jumlahKirim" type="number" value="100" min="1" max="50000" class="masukan"><button id="kirimN" class="sekunder" style="width:auto;flex:1;margin:0">Kirim request</button></div>
   <h2>Kejadian</h2>
   <ul id="log"></ul>
   <button id="jeda">Jeda request</button>
@@ -146,6 +169,7 @@
   };
   var SERVER_NAMA = 'sirpannpi';
   var pods = new Map(), total = 0, gagalBeruntun = 0, berhenti = false, sudahStabil = false, mulai = 0;
+  var terakhirReqSeq = 0;
   var el = function (id) { return document.getElementById(id); };
   function warna(v) { return WARNA[v] || '#ffb347'; }
   function pendek(n) { return n.split('-').pop(); }
@@ -251,6 +275,45 @@
     glow(0xff4fd8, 4, .28, g);
     var t = label('Laptop', 'browser kamu', '#ff4fd8', 3.7, 3.0); t.position.y = -1.7; g.add(t);
   }
+  /* ikon laptop tambahan buat tiap device LAIN yang buka panel ini (bukan diri sendiri) */
+  var perangkatLain = {}, perangkatLainTanda = null;
+  function posisiPerangkat(i, total) {
+    /* disebar melingkar biar jaraknya selalu cukup jauh (lebih dari lebar model ~1.5) berapa pun jumlah device */
+    var sudut = (i / Math.max(1, total)) * Math.PI * 2, r = 3.4;
+    return P.laptop.clone().add(v3(Math.cos(sudut) * r - 1.2, -1.9, Math.sin(sudut) * r + 2.6));
+  }
+  function buatLaptopLain(id, pos) {
+    var g = grup(pos);
+    var dasar = kotak(1.5, .09, 1.0, bahan(0x241a52), 0, -.38, .1, g); tepi(dasar, 0x7db4ff);
+    var layar = new T.Group(); layar.position.set(0, -.34, -.38); layar.rotation.x = -.14; g.add(layar);
+    var bingkai = kotak(1.5, 1.0, .07, bahan(0x1a1240), 0, .48, 0, layar); tepi(bingkai, 0x7db4ff);
+    kotak(1.34, .82, .02, new T.MeshBasicMaterial({ color: 0x18567a }), 0, .48, .05, layar);
+    glow(0x7db4ff, 2.6, .3, g);
+    var t = label('Device lain', id.slice(0, 6), '#7db4ff', 2.6, 3.0); t.position.y = -1.15; g.add(t);
+    var kurva = new T.CubicBezierCurve3(pos.clone().add(v3(.9, .3, -.5)), pos.clone().add(v3(2.5, 2.4, -1)), P.net.clone().add(v3(-1.6, -1.6, .4)), P.net.clone().add(v3(-1.1, -.2, .5)));
+    var garis = new T.Mesh(new T.TubeGeometry(kurva, 40, .022, 6, false),
+      new T.MeshBasicMaterial({ color: 0x7db4ff, transparent: true, opacity: .6, blending: T.AdditiveBlending, depthWrite: false }));
+    scene.add(garis);
+    return { grup: g, garis: garis, kurvaNet: kurva };
+  }
+  function buangPerangkatLain(d) {
+    d.grup.traverse(function (o) {
+      if (o.geometry && !o.isSprite) o.geometry.dispose();
+      if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    });
+    scene.remove(d.grup);
+    d.garis.geometry.dispose(); d.garis.material.dispose(); scene.remove(d.garis);
+  }
+  function sinkronPerangkatLain(idList) {
+    if (!renderer) return;
+    var lain = (idList || []).filter(function (x) { return x !== idPerangkat(); }).sort();
+    var tanda = lain.join(',');
+    if (tanda === perangkatLainTanda) return;
+    perangkatLainTanda = tanda;
+    Object.keys(perangkatLain).forEach(function (id) { buangPerangkatLain(perangkatLain[id]); });
+    perangkatLain = {};
+    lain.forEach(function (id, i) { perangkatLain[id] = buatLaptopLain(id, posisiPerangkat(i, lain.length)); });
+  }
   function buatInternet() {
     var g = grup(P.net), bola = new T.Group(); g.add(bola);
     bola.add(new T.Mesh(new T.SphereGeometry(1.06, 32, 24), new T.MeshStandardMaterial({ color: 0x2b1b7a, emissive: 0x1a0f55, roughness: .4, transparent: true, opacity: .8 })));
@@ -341,8 +404,8 @@
     wadah.addEventListener('pointercancel', function () { diputar = false; });
     wadah.addEventListener('pointermove', function (e) {
       if (!diputar) return;
-      sudutX = Math.max(-1, Math.min(1, sudutX - (e.clientX - px) * .005));
-      sudutY = Math.max(-.2, Math.min(.8, sudutY + (e.clientY - py) * .003));
+      sudutX = sudutX - (e.clientX - px) * .005;                              /* bebas muter 360 derajat */
+      sudutY = Math.max(-1.45, Math.min(1.45, sudutY + (e.clientY - py) * .003));
       px = e.clientX; py = e.clientY;
     });
     window.addEventListener('resize', ukur);
@@ -407,10 +470,17 @@
     if (!renderer || !p || !p.tujuan || paket.length > 9) return;
     paket.push({ s: amplop('#ffd166', 'REQ'), nama: nama, t: 0, balik: false, versi: p.versi });
   }
+  /* sama kayak kirimPaket, tapi berangkat dari ikon laptop device LAIN (bukan laptop utama) --
+     dipakai relay req_feed supaya kelihatan device lain juga beneran ngirim request */
+  function kirimPaketLain(idDev, nama) {
+    var p = pods.get(nama), dev = perangkatLain[idDev];
+    if (!renderer || !p || !p.tujuan || !dev || paket.length > 9) return;
+    paket.push({ s: amplop('#7db4ff', 'REQ'), nama: nama, t: 0, balik: false, versi: p.versi, awal: dev.kurvaNet });
+  }
   var LAMA = [.28, .28, .44];
-  function posisiPaket(u, nama, out) {
+  function posisiPaket(u, nama, out, awal) {
     var p = pods.get(nama), b = papan[p.node];
-    if (u < LAMA[0]) { KURVA.satu.getPoint(u / LAMA[0], out); return 1; }
+    if (u < LAMA[0]) { (awal || KURVA.satu).getPoint(u / LAMA[0], out); return 1; }
     if (u < LAMA[0] + LAMA[1]) { KURVA.dua.getPoint((u - LAMA[0]) / LAMA[1], out); return 2; }
     var w = Math.min(1, (u - LAMA[0] - LAMA[1]) / LAMA[2]);
     b.kurva.getPoint(w, out);
@@ -459,9 +529,9 @@
         }
         scene.remove(k.s); k.s.material.dispose(); paket.splice(i, 1); continue;
       }
-      var tahap = posisiPaket(k.balik ? 1 - k.t : k.t, k.nama, tmp);
+      var tahap = posisiPaket(k.balik ? 1 - k.t : k.t, k.nama, tmp, k.awal);
       k.s.position.copy(tmp);
-      if (!k.balik) { if (k.t < .06) nyala(0); nyala(tahap); }
+      if (!k.balik) { if (k.t < .06 && !k.awal) nyala(0); nyala(tahap); }
     }
     var j = camera.userData.jarak || 32;
     var ax = sudutX + (diputar ? 0 : Math.sin(det * .22) * .045), ay = .13 + sudutY;
@@ -507,6 +577,21 @@
       d.teks = teks; d.tanda = label('\u2715 ' + teks, nama, '#ff4d6d', 3.6, 3.0); d.tanda.position.copy(pos); d.tanda.renderOrder = 25; scene.add(d.tanda);
     } else if (!mati && d.tanda) { scene.remove(d.tanda); d.tanda.material.map.dispose(); d.tanda.material.dispose(); d.tanda = null; }
   }
+  var suhuTanda = {};
+  function tandaSuhu(nama, celsius) {
+    if (!renderer || celsius == null) return;
+    var pos = nama === SERVER_NAMA ? P.server.clone().add(v3(0, 2.3, -1.6)) : (papan[nama] && papan[nama].pos.clone().add(v3(0, 2.0, -1.8)));
+    if (!pos) return;
+    var warnaTepi = celsius >= 70 ? '#ff506e' : (celsius >= 55 ? '#ffd166' : '#4dffd2');
+    var teks = '🌡️ ' + celsius.toFixed(1) + '°C';
+    var d = suhuTanda[nama] = suhuTanda[nama] || {};
+    if (d.teks === teks) return;
+    if (d.tag) { scene.remove(d.tag); d.tag.material.map.dispose(); d.tag.material.dispose(); }
+    d.teks = teks;
+    d.tag = label(teks, nama, warnaTepi, 3.0, 2.6);
+    d.tag.position.copy(pos); d.tag.renderOrder = 24;
+    scene.add(d.tag);
+  }
   function keadaanPod(p) {
     var nodeSiap = cluster.nodes[p.node] === 'Ready';
     if (!nodeSiap) return { teks: 'node mati', hex: '#ff4d6d' };
@@ -539,6 +624,21 @@
     if (berubah) aturPod();
     sudahStabil = true;
   }
+  function idPerangkat() {
+    try {
+      var v = localStorage.getItem('k3s_perangkat_id');
+      if (!v) {
+        v = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Math.random().toString(16).slice(2) + Date.now());
+        localStorage.setItem('k3s_perangkat_id', v);
+      }
+      return v;
+    } catch (e) { return 'anon-' + Math.random().toString(16).slice(2); }
+  }
+  function detakDevice() {
+    fetch('/api/aksi', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token }, body: JSON.stringify({ aksi: 'kunjung', id: idPerangkat() }) })
+      .catch(function () {})
+      .finally(function () { setTimeout(detakDevice, 3000); });
+  }
   function kirimAksi(data, tanya) {
     var kunci = data.node || 'web';
     if (mengirim[kunci]) return;                       /* cegah klik ganda terkirim berkali-kali */
@@ -567,6 +667,7 @@
       a.textContent = n; status.textContent = 'memuat...';
       mati.textContent = 'Matikan'; mati.className = 'bahaya'; mati.disabled = true;
       hidup.textContent = 'Hidupkan'; hidup.className = 'pulih'; hidup.disabled = true;
+      var suhuEl = document.createElement('small'); suhuEl.className = 'suhu-node'; suhuEl.textContent = '🌡️ —';
       mati.onclick = function () {
         var pesan = server ? 'Hentikan K3s di server? Cluster tidak bisa diatur sampai dihidupkan lagi.'
           : 'Hentikan K3s dan semua Pod di ' + n + '? Pi tetap menyala.';
@@ -577,8 +678,8 @@
       };
       hidup.onclick = function () { kirimAksi({ aksi: 'hidupkan', node: n }); };
       atas.appendChild(a); atas.appendChild(status); baris.appendChild(mati); baris.appendChild(hidup);
-      k.appendChild(atas); k.appendChild(ket); k.appendChild(baris); daftar.appendChild(k);
-      kotakNode[n] = { kotak: k, status: status, ket: ket, mati: mati, hidup: hidup };
+      k.appendChild(atas); k.appendChild(ket); k.appendChild(suhuEl); k.appendChild(baris); daftar.appendChild(k);
+      kotakNode[n] = { kotak: k, status: status, ket: ket, mati: mati, hidup: hidup, suhu: suhuEl };
     });
   }
   function isiNode(n, d) {
@@ -641,11 +742,17 @@
   }
   function gambarKontrol(d) {
     [SERVER_NAMA].concat(Object.keys(AGEN)).forEach(function (n) {
-      var isi = isiNode(n, d), k = kotakNode[n];
+      var isi = isiNode(n, d), k = kotakNode[n], c = d.suhu && d.suhu[n];
       k.kotak.className = 'node' + isi.kelas; k.status.textContent = isi.status; k.ket.textContent = isi.ket;
+      if (c == null) { k.suhu.textContent = '🌡️ —'; k.suhu.className = 'suhu-node'; }
+      else {
+        k.suhu.textContent = '🌡️ ' + c.toFixed(1) + '°C';
+        k.suhu.className = 'suhu-node' + (c >= 70 ? ' panas' : (c >= 55 ? ' hangat' : ''));
+      }
     });
     el('saran').textContent = d.api_ok ? '' : 'Server K3s tidak menjawab. Klik Hidupkan pada sirpannpi, atau Pulihkan semua.';
     el('replika').textContent = d.replicas + ' Pod';
+    el('jumlahDevice').textContent = ((d.pengunjung_daftar || []).length) + ' device sedang buka panel ini';
     gambarHPA(d.hpa);
     perbaruiTombol();
     var akhir = d.catatan.length ? d.catatan[d.catatan.length - 1].id : -1;
@@ -674,6 +781,17 @@
       });
       sinkron(d);
     }
+    if (d.suhu) {
+      tandaSuhu(SERVER_NAMA, d.suhu[SERVER_NAMA]);
+      Object.keys(AGEN).forEach(function (n) { tandaSuhu(n, d.suhu[n]); });
+    }
+    sinkronPerangkatLain(d.pengunjung_daftar);
+    var diriku = idPerangkat();
+    (d.req_feed || []).forEach(function (e) {
+      if (e.seq <= terakhirReqSeq) return;
+      terakhirReqSeq = Math.max(terakhirReqSeq, e.seq);
+      if (e.id !== diriku) kirimPaketLain(e.id, e.pod);
+    });
     gambarKontrol(d); perbaruiPanel();
   }
   function ambilStatus() {
@@ -700,8 +818,12 @@
         el('reset').onclick = function () { kirimAksi({ aksi: 'reset' }, 'Kembalikan web ke versi 1 dengan 2 Pod?'); };
         el('stressMulai').onclick = function () { kirimAksi({ aksi: 'beban', mulai: true, n: 60 }); };
         el('stressStop').onclick = function () { kirimAksi({ aksi: 'beban', mulai: false }); };
+        el('kirimN').onclick = function () {
+          var n = Math.max(1, Math.min(50000, parseInt(el('jumlahKirim').value, 10) || 100));
+          kirimAksi({ aksi: 'kirim_n', n: n, id: idPerangkat(), node: 'kirimN' });
+        };
         if (renderer) ukur();
-        ambilStatus();
+        ambilStatus(); detakDevice();
       })
       .catch(function () {
         /* di port kontrol, gagal di sini berarti gangguan sesaat: muat ulang, jangan jadi web biasa */
@@ -778,6 +900,10 @@
       .then(function (d) {
         if (gagalBeruntun >= 3) catat('Web menjawab lagi');
         gagalBeruntun = 0; terima(d);
+        if (kontrol) {
+          fetch('/api/aksi', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token },
+            body: JSON.stringify({ aksi: 'req_event', id: idPerangkat(), pod: d.pod, node: d.node, versi: d.versi }) }).catch(function () {});
+        }
       })
       .catch(function () { gagalBeruntun++; kirimGagal(); if (gagalBeruntun === 3) catat('Request gagal berturut-turut'); })
       .finally(function () {
@@ -805,9 +931,30 @@
     if (!document.hidden) { var kini = Date.now(); pods.forEach(function (p) { p.terakhir = kini; }); }
   });
 
+  /* sensor ESP32+DHT22 lewat edge-api (proxy Nginx /api/sensor), terpisah dari simulasi Pod */
+  function ambilSensor() {
+    if (document.hidden) { setTimeout(ambilSensor, 1000); return; }
+    fetch('/api/sensor?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        var tEl = el('sTemp'), hEl = el('sHum'), mEl = el('sHandler');
+        if (d.latest) {
+          tEl.textContent = d.latest.temp_c.toFixed(1) + '°C';
+          hEl.textContent = d.latest.humidity.toFixed(1) + '%';
+        } else {
+          tEl.textContent = '-'; hEl.textContent = '-';
+        }
+        tEl.className = d.alert ? 'warn' : '';
+        hEl.className = d.alert ? 'warn' : '';
+        var st = !d.mqtt_connected ? 'MQTT terputus' : (!d.latest ? 'Menunggu ESP32' : (!d.sensor_online ? 'ESP32 offline' : (d.alert ? 'ALERT: ' + d.alert_reason : 'Online · Normal')));
+        mEl.textContent = st + ' | Sensor di-handle: ' + pendek(d.api_pod) + ' (' + d.api_node + ')';
+      })
+      .catch(function () { el('sHandler').textContent = 'edge-api belum aktif (deploy esp-mqtt-edge.yaml)'; })
+      .finally(function () { setTimeout(ambilSensor, 2000); });
+  }
   function mulaiSemua() {
     if (!siapkan3D()) el('gagal').style.display = 'flex';
-    cekMode().then(minta);
+    ambilSensor(); cekMode().then(minta);
   }
   /* tunggu font sebentar supaya label di kanvas memakai font yang sama */
   var sudah = false, sekali = function () { if (!sudah) { sudah = true; mulaiSemua(); } };

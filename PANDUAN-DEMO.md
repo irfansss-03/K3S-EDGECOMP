@@ -203,6 +203,70 @@ Selama HPA aktif, tombol **+/&minus; manual kemungkinan "dilawan"** oleh HPA (di
 hasil hitungannya sendiri setiap ~15 detik) &mdash; ini perilaku normal, bukan bug, kalau mau kontrol manual
 penuh lagi: `kubectl delete hpa web`.
 
+## Suhu CPU per node + device counter + kirim N request
+
+Panel kontrol sekarang nampilin **suhu CPU asli** tiap Raspberry Pi (bukan simulasi), di panel kiri (ikon
+🌡️ di tiap kotak node) dan melayang di atas tiap node di visual 3D. Diambil dari
+`/sys/class/thermal/thermal_zone0/temp`: server dibaca lokal lewat `k3sgui-aksi status` (baris `T <millideg>`),
+kedua agent lewat forced-command SSH baru `suhu` di `k3sgui-agen` (polling terpisah tiap ~5 detik per agent,
+jangan dibikin lebih sering dari itu karena lewat SSH, bukan lokal).
+
+Panel juga menghitung **berapa device yang lagi buka panel ini** (bukan simulasi, device beneran): tiap
+browser dapat ID acak disimpan di `localStorage`, heartbeat tiap 3 detik (`aksi: kunjung`), dianggap
+"offline" kalau >8 detik tidak heartbeat (`PENGUNJUNG_TTL` di `kontrol.py`). Catatan: ini per-**device**
+(per localStorage), jadi 2 tab di browser yang sama tetap kehitung 1 device.
+
+Tiap device punya kontrol sendiri: input angka + tombol **"Kirim request"** (`aksi: kirim_n`) yang ngirim
+N request HTTP asli ke web sekali jalan (bukan terus-menerus kayak stress test) &mdash; dibatasi maks 30
+`curl` jalan BARENGAN per klik (`KONKUREN_KIRIM` di kontrol.py) biar Pi tidak kewalahan walau N-nya besar
+(misal 10000), efeknya sama kayak stress test: CPU naik, HPA bisa nambah Pod otomatis.
+
+**Bug nyata yang ditemukan & diperbaiki pas bikin fitur ini (2026-12-04), KELUAR dari "4 titik IP" yang
+biasa dicek:**
+1. `/var/lib/k3sgui/known_hosts` (punya user `k3sgui` di server) masih nyimpen IP SANGAT lama
+   (`192.168.1.x`), bukan IP agent yang sekarang &mdash; ini bikin SSH `StrictHostKeyChecking=yes` nolak
+   konek. Fix: `ssh-keyscan` ulang IP agent yang sekarang, fingerprint-nya sama (bukan MITM, mesinnya
+   sama cuma IP beda), tinggal ditambahin ke known_hosts.
+2. `authorized_keys` di KEDUA agent, baris kunci `k3sgui-posttest`, punya restriksi
+   `from="192.168.1.127"` (IP server yang sama tuanya) &mdash; ini bikin SSH DITOLAK TOTAL walau key dan
+   known_hosts sudah benar, karena source IP koneksi (IP server sekarang) tidak cocok sama yang diizinkan.
+   **Ini kemungkinan sudah lama bikin tombol Matikan/Hidupkan di panel gagal diam-diam tiap kali IP server
+   ganti**, cuma baru ketahuan sekarang. Fix: update `from=` ke IP server yang sekarang di kedua agent.
+
+**PENTING buat ke depan:** kalau IP jaringan ganti lagi (sering terjadi di cluster ini), jangan cuma cek
+node-ip/K3S_URL/AGEN+WEB seperti biasa &mdash; **cek juga known_hosts dan authorized_keys punya `k3sgui`**,
+soalnya itu dua hal yang diam-diam bisa bikin SSH dari panel ke agent gagal tanpa pesan error yang jelas
+di `kubectl get nodes` (beda dari masalah node-ip yang langsung kelihatan NotReady).
+
+Device lain yang buka panel ini juga digambar di visual 3D: ikon "Laptop" (device sendiri, selalu ada)
+dan "Device lain" (biru, satu per device lain yang masih heartbeat), sama-sama nyambung ke ikon Internet.
+Posisi/garis dibangun ulang otomatis setiap daftar device berubah (`sinkronPerangkatLain` di index.html).
+
+**`index.html` panel kontrol dan `index.html` di web publik (`:30080`) itu SATU FILE YANG SAMA** (beda cuma
+mode tampilannya, dideteksi otomatis dari `/api/status`) &mdash; tapi yang di `:30080` itu salinan STATIS di
+dalam ConfigMap `web-ui-v1`/`web-ui-v2`, jadi **tidak otomatis ikut ter-update** kalau cuma `kontrol/index.html`
+yang diedit dan di-deploy ke panel (`:8080`). Setiap kali `kontrol/index.html` diubah, WAJIB disinkronkan ke
+`web-v1.yaml`/`web-v2.yaml` juga (skrip Python yang mengganti isi blok `index.html: |` di ConfigMap, lalu
+`kubectl apply` cuma dokumen ConfigMap-nya + `kubectl rollout restart deployment web` &mdash; **jangan**
+apply seluruh file yang berisi Deployment, soalnya field `replicas: 1` di situ bakal nge-reset replika
+yang lagi dikelola HPA).
+
+## Sensor ESP32 digabung ke tampilan utama + relay req/rep antar-device
+
+Fitur "Sensor ESP32 (DHT22)" dari project terpisah temanmu (`edge-api`+`mosquitto`, lihat
+`esp-mqtt-edge.yaml`/`web-sensor-v1.yaml` di server) sudah digabung ke `index.html` utama: suhu + kelembapan
+real-time, siapa yang nge-handle (Pod/node), status (Online/ALERT/MQTT terputus). Proxy `/api/sensor`
+ditambah di dua tempat: Nginx `default.conf.template` (langsung ke Service `edge-api` by name, karena Nginx
+jalan di dalam cluster) dan `kontrol.py` (`EDGE_API` konstanta, lewat NodePort `:30081`, karena panel jalan
+di host langsung, bukan di Pod, jadi nggak bisa resolve nama Service).
+
+**Relay req/rep antar-device**: sebelumnya "Device lain" di 3D cuma nunjukin kehadiran (nggak kelihatan
+dia lagi kirim request). Sekarang tiap device yang berhasil `/info` (request simulasi ke web) ikut lapor ke
+`kontrol.py` (`aksi: req_event`, disimpan di `req_feed` + nomor urut `req_seq`), lalu SEMUA browser yang buka
+panel baca feed itu lewat `/api/status` dan animasiin amplop punya device lain (warna biru, berangkat dari
+ikon laptop device itu, bukan dari laptop utama) -- bukan cuma device sendiri. Dedup pakai nomor urut
+(`terakhirReqSeq` per browser), jadi event yang sama nggak dianimasiin dua kali.
+
 ## Setelah posttest: mengembalikan kedua Pi agent
 
 Lakukan untuk `raspberrypi-a` dan `raspberrypi-b`, satu per satu.

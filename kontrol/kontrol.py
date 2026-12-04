@@ -4,7 +4,7 @@ Alamat: http://<ip-server>:8080  (wajib login)
 Hak akses dibatasi: di server hanya lewat /usr/local/sbin/k3sgui-aksi, di agent hanya
 lewat perintah paksa /usr/local/sbin/k3sgui-agen. Tidak ada perintah bebas.
 """
-import json, os, re, secrets, signal, subprocess, threading, time, urllib.parse, urllib.request
+import collections, json, os, re, secrets, signal, subprocess, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8080
@@ -13,7 +13,10 @@ PORT = 8080
 LOGIN_USER = "admin"
 LOGIN_PASSWORD = "kel3josjis"
 UMUR_SESI = 8 * 3600
-WEB = "http://10.113.96.95:30080"
+WEB = "http://10.74.31.95:30080"
+# edge-api (dibuat teman) tidak bisa diresolve lewat nama Service "edge-api" dari sini, karena
+# kontrol.py jalan di host langsung (bukan di dalam Pod) -- pakai NodePort-nya, IP sama kayak WEB.
+EDGE_API = WEB.rsplit(":", 1)[0] + ":30081"
 NAMA_SERVER = "sirpannpi"
 HOST_SAH = {f"{h}:{PORT}" for h in ("192.168.1.127", "100.126.74.1", "sirpannpi", "sirpannpi.local", "localhost", "127.0.0.1")}
 # Nama domain tambahan (mis. lewat Cloudflare Tunnel), satu per baris. Berkas ini boleh tidak ada.
@@ -25,7 +28,7 @@ except FileNotFoundError:
     pass
 KUNCI = "/var/lib/k3sgui/id"
 KNOWN_HOSTS = "/var/lib/k3sgui/known_hosts"
-AGEN = {"raspberrypi-a": "raspi@10.113.96.142", "raspberrypi-b": "raspi@10.113.96.199"}
+AGEN = {"raspberrypi-a": "raspi@10.74.31.142", "raspberrypi-b": "raspi@10.74.31.199"}
 MAKS_POD = 6
 MAKS_GAGAL, JEDA_KUNCI = 5, 60
 TOKEN = secrets.token_hex(16)
@@ -81,9 +84,76 @@ def stop_beban():
     tulis("stress test dihentikan")
 
 
+# ---------- hitung device yang lagi buka panel, + kirim N request sekali jalan ----------
+PENGUNJUNG_TTL = 8.0
+MAKS_KIRIM_N = 50000  # batas maksimal request per klik tombol "Kirim request"
+KONKUREN_KIRIM = 500   # berapa curl boleh jalan BARENGAN per klik -- diuji sampai sini server ~51% CPU/61% memori
+pengunjung = {}  # id_perangkat -> waktu heartbeat terakhir
+kunci_pengunjung = threading.Lock()
+
+
+def catat_kunjungan(id_perangkat):
+    with kunci_pengunjung:
+        pengunjung[str(id_perangkat)[:64]] = time.time()
+
+
+def daftar_pengunjung():
+    """Buang yang sudah basi (tidak heartbeat), kembalikan daftar id yang masih aktif."""
+    kini = time.time()
+    with kunci_pengunjung:
+        basi = [k for k, t in pengunjung.items() if kini - t > PENGUNJUNG_TTL]
+        for k in basi:
+            del pengunjung[k]
+        return sorted(pengunjung.keys())
+
+
+def kirim_n(n, siapa=""):
+    n = max(1, min(MAKS_KIRIM_N, int(n)))
+    label = siapa[:8] or "?"
+    tulis(f"device {label} mulai kirim {n} request ke web ({KONKUREN_KIRIM} paralel)")
+
+    def jalan():
+        skrip = (f"seq {n} | xargs -P {KONKUREN_KIRIM} -I{{}} "
+                 "curl -s -o /dev/null -w '%{http_code}\\n' --max-time 3 http://localhost:30080/")
+        batas = max(60, int(n / KONKUREN_KIRIM) * 3 + 60)  # perkiraan waktu kasar + jeda aman
+        try:
+            r = subprocess.run(["bash", "-c", skrip], capture_output=True, text=True, timeout=batas)
+            kode = r.stdout.split()
+            sukses = sum(1 for k in kode if k == "200")
+            tulis(f"device {label} selesai: {len(kode)}/{n} terkirim, {sukses} sukses (200), "
+                  f"{len(kode) - sukses} gagal")
+        except subprocess.TimeoutExpired:
+            tulis(f"device {label}: kirim {n} request dihentikan paksa (lewat {batas} detik)")
+        except Exception as e:
+            tulis(f"device {label}: kirim {n} request error: {e}")
+
+    threading.Thread(target=jalan, daemon=True).start()
+
+
+# ---------- relay event request antar-device (biar animasi amplop device lain kelihatan
+# di layar device lain juga -- tiap browser cuma tau request-nya sendiri tanpa ini) ----------
+MAKS_EVENT_REQ = 300
+req_feed = collections.deque(maxlen=MAKS_EVENT_REQ)
+req_seq = 0
+kunci_req = threading.Lock()
+
+
+def catat_req(id_perangkat, pod, node, versi):
+    global req_seq
+    with kunci_req:
+        req_seq += 1
+        req_feed.append({"seq": req_seq, "id": str(id_perangkat)[:64], "pod": str(pod)[:64],
+                          "node": str(node)[:64], "versi": str(versi)[:4]})
+
+
 def urai(baris):
-    hasil = {"api_ok": False, "nodes": {}, "pods": [], "replicas": 0, "hpa": None}
+    hasil = {"api_ok": False, "nodes": {}, "pods": [], "replicas": 0, "hpa": None, "suhu_server": None}
     for b in baris:
+        if b.startswith("T "):
+            angka = b[2:].strip()
+            if angka.isdigit():
+                hasil["suhu_server"] = round(int(angka) / 1000, 1)
+            continue
         if b.startswith("H "):
             bagian = b[2:].split("|")
             if len(bagian) == 3:
@@ -112,6 +182,10 @@ def urai(baris):
 
 terakhir_dilihat = 0.0
 
+# ---------- suhu CPU per Raspberry Pi (server dibaca lokal, agent lewat SSH) ----------
+suhu = {}  # nama_node -> derajat Celsius
+kunci_suhu = threading.Lock()
+
 
 def pantau():
     while True:
@@ -127,9 +201,28 @@ def pantau():
                 else:
                     status["api_ok"] = False
                 status["waktu"] = time.time()
+            if baru["suhu_server"] is not None:
+                with kunci_suhu:
+                    suhu[NAMA_SERVER] = baru["suhu_server"]
         except Exception as e:
             print("pemantau:", e)
         time.sleep(2)
+
+
+def pantau_suhu_agen():
+    """Jalan di thread terpisah karena lewat SSH (lebih lambat dari status kubectl)."""
+    while True:
+        for node in AGEN:
+            try:
+                r = subprocess.run(perintah_agen(node, "suhu"), capture_output=True, text=True, timeout=8)
+                angka = r.stdout.strip()
+                if angka.isdigit():
+                    with kunci_suhu:
+                        suhu[node] = round(int(angka) / 1000, 1)
+            except Exception as e:
+                print(f"suhu {node}:", e)
+            time.sleep(1)  # jeda antar-agent, jangan tembak SSH barengan
+        time.sleep(4)
 
 
 # ---------- aksi ----------
@@ -442,6 +535,12 @@ class Penangan(BaseHTTPRequestHandler):
                     return self.kirim(200, r.read())
             except Exception:
                 return self.kirim(502, {"pesan": "web cluster tidak menjawab"})
+        if jalur == "/api/sensor":
+            try:
+                with urllib.request.urlopen(EDGE_API + "/api/sensor", timeout=2) as r:
+                    return self.kirim(200, r.read())
+            except Exception:
+                return self.kirim(502, {"pesan": "edge-api tidak menjawab"})
         if jalur == "/api/status":
             global terakhir_dilihat
             terakhir_dilihat = time.time()
@@ -449,10 +548,15 @@ class Penangan(BaseHTTPRequestHandler):
                 s = dict(status)
             # data basi (panel baru dibuka, atau kubectl lambat) bukan berarti server mati
             memuat = time.time() - s.pop("waktu") > 20
+            s.pop("suhu_server", None)  # internal saja; suhu asli digabung dari dict suhu{} di bawah
+            with kunci_suhu:
+                suhu_kini = dict(suhu)
             s.update(mode="kontrol", token=TOKEN, memuat=memuat, catatan=catatan[-20:],
                      diminta={} if memuat else keterangan_diminta(s["nodes"], s["api_ok"]),
                      sibuk=[n for n, k in KUNCI_AKSI.items() if k.locked()], maks=MAKS_POD,
-                     beban=beban["n"] if beban["p"] is not None else 0)
+                     beban=beban["n"] if beban["p"] is not None else 0,
+                     suhu=suhu_kini, pengunjung_daftar=daftar_pengunjung(),
+                     req_feed=list(req_feed)[-40:])
             return self.kirim(200, s)
         self.kirim(404, {"pesan": "tidak ada"})
 
@@ -479,6 +583,16 @@ class Penangan(BaseHTTPRequestHandler):
                 else:
                     stop_beban()
                 return self.kirim(200, {"pesan": "ok"})
+            if permintaan.get("aksi") == "kunjung":
+                catat_kunjungan(permintaan.get("id", ""))
+                return self.kirim(200, {"pesan": "ok"})
+            if permintaan.get("aksi") == "kirim_n":
+                kirim_n(permintaan.get("n", 0), str(permintaan.get("id", "")))
+                return self.kirim(200, {"pesan": "ok"})
+            if permintaan.get("aksi") == "req_event":
+                catat_req(permintaan.get("id", ""), permintaan.get("pod", ""),
+                          permintaan.get("node", ""), permintaan.get("versi", ""))
+                return self.kirim(200, {"pesan": "ok"})
             judul, perintah = susun(permintaan)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             return self.kirim(400, {"pesan": str(e)})
@@ -492,5 +606,6 @@ class Penangan(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = Server(("0.0.0.0", PORT), Penangan)
     threading.Thread(target=pantau, daemon=True).start()
+    threading.Thread(target=pantau_suhu_agen, daemon=True).start()
     print(f"web kontrol di port {PORT}", flush=True)
     server.serve_forever()
