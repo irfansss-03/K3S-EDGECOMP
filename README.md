@@ -25,7 +25,14 @@ yang diuji pakai beban CPU asli, bukan simulasi.
   dengan self-healing, rolling update, dan **HorizontalPodAutoscaler** (2–6 Pod,
   otomatis berdasar CPU asli).
 - **Panel kontrol** (`kontrol/`): web terpisah (login) buat mengetes skenario --
-  matikan/hidupkan node, scaling manual, ganti versi, dan memicu stress test asli.
+  matikan/hidupkan node, scaling manual, ganti versi, memicu stress test asli (dengan
+  jumlah paralel bisa diatur), suhu CPU asli tiap Pi, dan hitung berapa device yang
+  lagi buka panel (ditampilkan sebagai ikon laptop di visual 3D, lengkap sama animasi
+  request tiap device lewat relay).
+- **Sensor ESP32 + DHT22** (`esp-mqtt-edge.yaml`, opsional): broker MQTT (`mosquitto`)
+  + API penadah (`edge-api`) yang nampilin suhu/kelembapan dari sensor fisik ESP32 di
+  dashboard yang sama. Kalau tidak di-deploy, bagian "Sensor ESP32" di halaman cuma
+  nunjukin "edge-api belum aktif" -- bukan error, itu memang kondisi default tanpa sensor.
 
 ## Struktur folder
 
@@ -36,6 +43,7 @@ yang diuji pakai beban CPU asli, bukan simulasi.
 | `setup/install-agent.sh` | Instalasi K3s di tiap agent (join ke server) |
 | `web-v1.yaml` / `web-v2.yaml` | Manifest Deployment + ConfigMap (HTML/Nginx) + Service, dua versi buat demo rolling update |
 | `hpa-web.yaml` | Manifest `HorizontalPodAutoscaler` untuk Deployment `web` |
+| `esp-mqtt-edge.yaml` | (Opsional) broker MQTT `mosquitto` + `edge-api`, sumber data panel "Sensor ESP32" |
 | `kontrol/kontrol.py` | Backend panel kontrol (Python, `http.server`), jalan sebagai service `k3sgui` di server |
 | `kontrol/index.html` | Frontend panel kontrol + visualisasi 3D (Three.js) |
 | `kontrol/k3sgui-aksi.sh` | Wrapper `sudo` di server -- satu-satunya perintah root yang boleh dijalankan panel |
@@ -59,6 +67,9 @@ kubectl apply -f web-v1.yaml
 kubectl apply -f hpa-web.yaml
 
 # 4. (opsional) panel kontrol -- lihat kontrol/k3sgui.service untuk cara pasang sebagai systemd service
+
+# 5. (opsional) sensor ESP32+DHT22, biar bagian "Sensor ESP32" di panel hidup
+kubectl apply -f esp-mqtt-edge.yaml
 ```
 
 Detail lengkap tiap langkah, cara demo, dan hal-hal yang pernah jadi masalah (perubahan
