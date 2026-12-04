@@ -1,8 +1,9 @@
-# K3S-EDGECOMP
+# Edge Computing Terintegrasi: Orkestrasi K3s, Autoscaling, dan Telemetry IoT (ESP32) pada Raspberry Pi 5
 
 Posttest mata kuliah Edge Computing — Nginx di atas cluster K3s (Kubernetes ringan) yang
-jalan di 3 unit Raspberry Pi 5, lengkap dengan panel kontrol web dan autoscaling (HPA)
-yang diuji pakai beban CPU asli, bukan simulasi.
+jalan di 3 unit Raspberry Pi 5, lengkap dengan panel kontrol web, autoscaling (HPA) yang
+diuji pakai beban CPU asli (bukan simulasi), dan telemetry sensor IoT fisik (ESP32 + DHT22
+lewat MQTT) yang masuk ke dashboard yang sama.
 
 ## Arsitektur
 
