@@ -35,6 +35,10 @@ lewat MQTT) yang masuk ke dashboard yang sama.
   dashboard yang sama. Kalau tidak di-deploy, bagian "Sensor ESP32" di halaman cuma
   nunjukin "edge-api belum aktif" -- bukan error, itu memang kondisi default tanpa sensor.
 
+> Belum paham istilah Kubernetes/K3s, bedanya sama KubeEdge, atau cara kerja `NodePort` &
+> `kube-proxy` yang dipakai ESP32 buat auto-failover? Baca [`konsep.md`](konsep.md) -- ditulis
+> dari nol, bahasa santai, lengkap sampai pembuktian langsung di cluster nyata.
+
 ## Struktur folder
 
 | Path | Isi |
@@ -51,6 +55,7 @@ lewat MQTT) yang masuk ke dashboard yang sama.
 | `kontrol/k3sgui-agen.sh` | Forced-command SSH di tiap agent -- dipakai panel buat matikan/hidupkan node dari jauh |
 | `kontrol/k3sgui.service` | Unit systemd buat jalanin panel kontrol sebagai service |
 | `PANDUAN-DEMO.md` | Panduan lengkap: cara demo, troubleshooting, catatan insiden |
+| `konsep.md` | Penjelasan dari nol: container, Kubernetes, K3s vs KubeEdge, sampai cara kerja tiap fitur |
 | `video-alur-k3s*.mp4` | Rekaman alur demo |
 
 ## Mulai dari nol

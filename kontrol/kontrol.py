@@ -13,7 +13,7 @@ PORT = 8080
 LOGIN_USER = "admin"
 LOGIN_PASSWORD = "kel3josjis"
 UMUR_SESI = 8 * 3600
-WEB = "http://10.74.31.95:30080"
+WEB = "http://192.168.1.127:30080"
 # edge-api (dibuat teman) tidak bisa diresolve lewat nama Service "edge-api" dari sini, karena
 # kontrol.py jalan di host langsung (bukan di dalam Pod) -- pakai NodePort-nya, IP sama kayak WEB.
 EDGE_API = WEB.rsplit(":", 1)[0] + ":30081"
@@ -28,7 +28,7 @@ except FileNotFoundError:
     pass
 KUNCI = "/var/lib/k3sgui/id"
 KNOWN_HOSTS = "/var/lib/k3sgui/known_hosts"
-AGEN = {"raspberrypi-a": "raspi@10.74.31.142", "raspberrypi-b": "raspi@10.74.31.199"}
+AGEN = {"raspberrypi-a": "raspi@192.168.1.128", "raspberrypi-b": "raspi@192.168.1.129"}
 MAKS_POD = 6
 MAKS_GAGAL, JEDA_KUNCI = 5, 60
 TOKEN = secrets.token_hex(16)
