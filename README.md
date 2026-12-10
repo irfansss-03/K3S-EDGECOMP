@@ -9,7 +9,7 @@ Internet Engineering Technology, Department of Electrical Engineering, Politekni
 |---|---|
 | Syafan Aditya Irfansyah | 2423600004 |
 | Moh. Ar Ridho Alfin Al Ihsan | 2423600009 |
-| Muhammad Naufal Abdurrosyid | 2423600019 |
+| Muhammad Naufal Abdurrosyid ([@nflabdrsyd](https://github.com/nflabdrsyd)) | 2423600019 |
 
 Follow the procedure from top to bottom to rebuild the whole system.
 
