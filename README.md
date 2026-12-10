@@ -1,10 +1,17 @@
 # Multi-Node K3s Cluster on Raspberry Pi 5: Web Orchestration, HPA Autoscaling, and MQTT IoT Telemetry
 
-Edge Computing Workshop, Group 3.
-Internet Engineering Technology, Politeknik Elektronika Negeri Surabaya.
-Lecturer: Febby Ronaldo, S.Tr.T., M.Tr.Kom.
+Edge Computing Workshop, **Kelompok 3**.
+Internet Engineering Technology, Department of Electrical Engineering, Politeknik Elektronika Negeri Surabaya, 2026.
 
-Follow the steps from top to bottom to rebuild the whole system.
+**Lecturer:** Febby Ronaldo, S.Tr.T., M.Tr.Kom.
+
+| Kelompok 3 | Student ID |
+|---|---|
+| Syafan Aditya Irfansyah | 2423600004 |
+| Moh. Ar Ridho Alfin Al Ihsan | 2423600009 |
+| Muhammad Naufal Abdurrosyid | 2423600019 |
+
+Follow the procedure from top to bottom to rebuild the whole system.
 
 ## Objectives
 
@@ -53,6 +60,28 @@ The dashboard labels are in Indonesian.
 | ESP32 Dev Board and a DHT11 or DHT22 sensor | 1 | |
 | Arduino IDE with the ESP32 board package | 1 | |
 
+## Background
+
+**Containers, Kubernetes, K3s.** A container packages an application with its dependencies. Kubernetes orchestrates many containers: it schedules, moves, and restarts them. K3s is a lightweight Kubernetes distribution shipped as a single binary, suited to edge devices such as the Raspberry Pi.
+
+**K3s or KubeEdge.**
+
+| Aspect | K3s | KubeEdge |
+|---|---|---|
+| Connectivity assumption | Nodes stay connected to the control plane | Edge nodes may be offline often and keep running on their own |
+| Installation | One script | Separate CloudCore and EdgeCore |
+| Best for | Small clusters on one site | Many distant devices with unstable links |
+
+The three Pis share one network and are always connected, so K3s is enough.
+
+**Taint and toleration.** A taint keeps Pods away from a node unless the Pod tolerates it. The server is tainted `NoSchedule`, so application Pods run only on the agents.
+
+**NodePort and kube-proxy.** A NodePort Service opens the same port on every node. kube-proxy forwards each request to a matching Pod, even when that Pod is on another node.
+
+**HPA.** The HorizontalPodAutoscaler compares CPU usage reported by metrics-server with a target and changes the replica count. A stabilization window prevents rapid up and down changes.
+
+**MQTT.** A lightweight publish/subscribe protocol. The ESP32 publishes to a topic on the broker (`mosquitto`), and `edge-api` subscribes to it.
+
 ## Before you start
 
 - Use these **exact hostnames**: `sirpannpi`, `raspberrypi-a`, `raspberrypi-b`. The dashboard and panel rely on them.
@@ -87,6 +116,8 @@ After the reboot, `cat /boot/firmware/cmdline.txt` must be a single line ending 
 
 ### Step 3. Install the K3s server
 
+This installs K3s without Traefik and the built-in load balancer (the lab uses NodePort only), marks a silent node as failed after 15 s, and taints the server.
+
 On `sirpannpi`:
 
 ```bash
@@ -97,6 +128,8 @@ echo 'alias kubectl="sudo k3s kubectl"' >> ~/.bashrc && source ~/.bashrc
 The script prints `SERVER_IP` and `TOKEN`.
 
 ### Step 4. Join the agents
+
+Each agent opens the connection to the server on port 6443 with the join token. The script binds the agent to its current address and network interface.
 
 On each agent:
 
@@ -115,6 +148,8 @@ kubectl describe node sirpannpi | grep Taints
 All remaining `kubectl` commands run on the server.
 
 ### Step 5. Deploy the web application (version 1)
+
+`web-v1.yaml` holds three objects: a ConfigMap with the dashboard page and Nginx template, a Deployment (rolling update with `maxUnavailable: 0`, CPU request 25m), and a NodePort Service on 30080. The CPU request is required: HPA measures usage as a percentage of it.
 
 ```bash
 kubectl apply -f web-v1.yaml
@@ -149,6 +184,8 @@ kubectl top pods -l app=web
 
 Replicas rise while loaded and fall back to 2 a few minutes after the load stops.
 
+`web-v2.yaml` is already prepared for step 8. It differs from version 1 only in the ConfigMap name and the `APP_VERSION` value, so do not apply it yet.
+
 ### Step 7. Self-healing
 
 On one agent:
@@ -180,7 +217,9 @@ kubectl rollout status deployment web
 
 The dashboard changes to version 2 one Pod at a time. Roll back with `kubectl rollout undo deployment web`.
 
-### Step 9. Web control panel
+### Step 9. Web control panel (optional)
+
+A separate web application on the server to stop and start nodes, scale Pods, switch versions, and run a CPU stress test without SSH.
 
 On the server (you will be asked to choose a password):
 
@@ -190,9 +229,50 @@ AGENT_A_IP=<agent-a-ip> AGENT_B_IP=<agent-b-ip> bash setup/install-panel.sh
 
 The script ends by printing one command. Run that command on **each agent**, inside `~/k3s-posttest`.
 
-Open `http://<server-ip>:8080`, log in as `admin`, and check that all three nodes show a temperature. The panel can stop/start nodes, scale Pods, switch versions, and run a CPU stress test.
+What the two scripts set up:
 
-The panel only has these privileges: it runs as the user `k3sgui` (no login shell), may run one `sudo` wrapper with a fixed list of actions, and its SSH key on the agents can only run `stop`, `start`, and `read temperature`, from the server address only.
+| Part | Where | Purpose |
+|---|---|---|
+| 9.1 Panel files | `/opt/k3sgui/` | `kontrol.py` (configured with your addresses and password) and `index.html` |
+| 9.2 Dedicated user | server | `k3sgui`, a system user with no login shell |
+| 9.3 `sudo` wrapper | `/usr/local/sbin/k3sgui-aksi` | The only root command the panel may run. Allowed actions: `status`, delete a `web` Pod, scale 1 to 6, deploy version 1 or 2, reset, stop/start K3s on the server |
+| 9.4 SSH forced command | agents, `/usr/local/sbin/k3sgui-agen` | The panel key can only stop K3s, start K3s, or read the CPU temperature, and only from the server address |
+| 9.5 SSH key and host keys | `/var/lib/k3sgui/` | Used by the panel to reach the agents |
+| 9.6 systemd service | `k3sgui.service` | Starts the panel at boot |
+
+Verify on the server:
+
+```bash
+systemctl status k3sgui
+curl -I http://localhost:8080
+```
+
+Open `http://<server-ip>:8080`, log in as `admin`, and check that all three nodes show a temperature. Five wrong passwords lock the login for 60 s. The **Matikan** (stop) button stops K3s on a node to simulate a failure; it does not power off the Pi.
+
+### Step 9b. Remote access through Cloudflare Tunnel (optional)
+
+Publishes the panel on your own domain without port forwarding. You need a domain managed by Cloudflare.
+
+1. In the Cloudflare dashboard, create a tunnel (type *Cloudflared*) and copy its **token**.
+2. In that tunnel, add a public hostname such as `panel.example.com` with service `HTTP` and URL `localhost:8080`.
+3. On the server:
+
+```bash
+curl -L -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64.deb
+sudo dpkg -i cloudflared.deb
+sudo cloudflared service install <tunnel-token>
+```
+
+4. Allow the panel to answer for that domain:
+
+```bash
+echo "panel.example.com" | sudo tee /etc/k3sgui.domain
+sudo systemctl restart k3sgui
+```
+
+Open `https://panel.example.com`; the login page appears. The tunnel points to `localhost`, so it keeps working when the server address changes.
+
+> The panel is then reachable from the whole internet. Use a long password, keep the token secret, and stop the tunnel after the lab with `sudo systemctl disable --now cloudflared`.
 
 ### Step 10. MQTT broker and sensor API
 
