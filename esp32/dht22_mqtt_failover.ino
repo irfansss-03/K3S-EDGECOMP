@@ -25,8 +25,8 @@ const char* WIFI_PASSWORD = "PASSWORD_WIFI_KAMU";
 
 // Daftar IP WiFi agent K3s (utama: raspberrypi-a, backup: raspberrypi-b)
 const char* MQTT_AGENTS[] = {
-  "10.74.31.142",  // ganti dengan IP wlan0 raspberrypi-a
-  "10.74.31.199"   // ganti dengan IP wlan0 raspberrypi-b
+  "192.168.1.XXX",  // ganti dengan IP wlan0 raspberrypi-a
+  "192.168.1.YYY"   // ganti dengan IP wlan0 raspberrypi-b
 };
 const int   JUMLAH_AGENT  = sizeof(MQTT_AGENTS) / sizeof(MQTT_AGENTS[0]);
 const int   MQTT_PORT     = 31883;             // NodePort mosquitto-external di K3s

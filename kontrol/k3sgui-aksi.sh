@@ -3,7 +3,7 @@
 # Satu-satunya perintah root yang boleh dijalankan user k3sgui lewat sudo.
 set -u -o pipefail
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-MANIFEST=/home/sirpannpi/k3s-posttest
+MANIFEST=/home/sirpannpi/k3s-posttest   # sesuaikan dengan user di server
 k() { /usr/local/bin/k3s kubectl --request-timeout=5s "$@" </dev/null; }
 tolak() { echo "ditolak: $*" >&2; exit 2; }
 jumlah_sah() { [[ $1 =~ ^[1-6]$ ]] || tolak "jumlah"; }

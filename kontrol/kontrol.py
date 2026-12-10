@@ -11,14 +11,14 @@ PORT = 8080
 # Login sederhana untuk demo (ditulis langsung di kode, atas permintaan). Jangan bagikan berkas ini,
 # dan jangan pakai password ini untuk akun atau perangkat lain.
 LOGIN_USER = "admin"
-LOGIN_PASSWORD = "kel3josjis"
+LOGIN_PASSWORD = "ganti-password-ini"
 UMUR_SESI = 8 * 3600
 WEB = "http://192.168.1.127:30080"
 # edge-api (dibuat teman) tidak bisa diresolve lewat nama Service "edge-api" dari sini, karena
 # kontrol.py jalan di host langsung (bukan di dalam Pod) -- pakai NodePort-nya, IP sama kayak WEB.
 EDGE_API = WEB.rsplit(":", 1)[0] + ":30081"
 NAMA_SERVER = "sirpannpi"
-HOST_SAH = {f"{h}:{PORT}" for h in ("192.168.1.127", "100.126.74.1", "sirpannpi", "sirpannpi.local", "localhost", "127.0.0.1")}
+HOST_SAH = {f"{h}:{PORT}" for h in ("192.168.1.127", "sirpannpi", "sirpannpi.local", "localhost", "127.0.0.1")}
 # Nama domain tambahan (mis. lewat Cloudflare Tunnel), satu per baris. Berkas ini boleh tidak ada.
 BERKAS_DOMAIN = "/etc/k3sgui.domain"
 try:
