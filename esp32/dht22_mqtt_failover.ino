@@ -1,41 +1,21 @@
-/*
- * ESP32 + Grove DHT22 -> MQTT Broker di Agent K3s (Auto-Failover Pi A -> Pi B)
- *
- * Library yang dibutuhkan (install lewat Arduino IDE -> Library Manager):
- *   1. "DHT sensor library" oleh Adafruit (beserta Adafruit Unified Sensor)
- *   2. "PubSubClient" oleh Nick O'Leary
- *
- * Wiring Grove DHT22 ke ESP32:
- *   - Merah (VCC)  -> 3V3
- *   - Hitam (GND)  -> GND
- *   - Kuning (SIG) -> GPIO 26 (ubah DHT_PIN jika pakai pin lain)
- *   - Putih (NC)   -> tidak disambung
- *
- * Cara isi IP Agent:
- *   Cek IP WiFi di raspberrypi-a dan raspberrypi-b dengan: ip -4 addr show wlan0
- */
-
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <DHT.h>
 
-// ====== SESUAIKAN BAGIAN INI ======
 const char* WIFI_SSID     = "NAMA_WIFI_KAMU";
 const char* WIFI_PASSWORD = "PASSWORD_WIFI_KAMU";
 
-// Daftar IP WiFi agent K3s (utama: raspberrypi-a, backup: raspberrypi-b)
 const char* MQTT_AGENTS[] = {
-  "192.168.1.XXX",  // ganti dengan IP wlan0 raspberrypi-a
-  "192.168.1.YYY"   // ganti dengan IP wlan0 raspberrypi-b
+  "192.168.1.XXX",
+  "192.168.1.YYY"
 };
 const int   JUMLAH_AGENT  = sizeof(MQTT_AGENTS) / sizeof(MQTT_AGENTS[0]);
-const int   MQTT_PORT     = 31883;             // NodePort mosquitto-external di K3s
+const int   MQTT_PORT     = 31883;
 const char* MQTT_TOPIC    = "edge/sensor/dht";
 const char* DEVICE_NAME   = "esp32-dht22";
 
 #define DHT_PIN   26
 #define DHT_TYPE  DHT11
-// ==================================
 
 DHT dht(DHT_PIN, DHT_TYPE);
 WiFiClient espClient;

@@ -1,9 +1,7 @@
 #!/bin/bash
-# Dipasang di server: /usr/local/sbin/k3sgui-aksi (milik root).
-# Satu-satunya perintah root yang boleh dijalankan user k3sgui lewat sudo.
 set -u -o pipefail
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-MANIFEST=/home/sirpannpi/k3s-posttest   # sesuaikan dengan user di server
+MANIFEST=/home/sirpannpi/k3s-posttest
 k() { /usr/local/bin/k3s kubectl --request-timeout=5s "$@" </dev/null; }
 tolak() { echo "ditolak: $*" >&2; exit 2; }
 jumlah_sah() { [[ $1 =~ ^[1-6]$ ]] || tolak "jumlah"; }
@@ -36,7 +34,6 @@ case "${1:-}" in
     pasang "$2" "$3" ;;
   reset)
     [ $# -eq 1 ] || tolak "argumen"
-    # Pod tidak pindah sendiri setelah node hidup lagi; restart membuat sebarannya dihitung ulang
     pasang 1 2 && k rollout restart deployment web ;;
   server-matikan)
     [ $# -eq 1 ] || tolak "argumen"; systemctl stop k3s ;;

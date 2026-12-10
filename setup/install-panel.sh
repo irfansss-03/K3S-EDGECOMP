@@ -1,7 +1,4 @@
 #!/bin/bash
-# Install the web control panel. Run on the SERVER, from the repository folder.
-# Usage: AGENT_A_IP=<ip> AGENT_B_IP=<ip> [AGENT_USER=raspi] [SERVER_IP=<ip>] bash setup/install-panel.sh
-# The panel password is asked interactively (or taken from PANEL_PASSWORD).
 set -euo pipefail
 
 : "${AGENT_A_IP:?set AGENT_A_IP=<ip of raspberrypi-a>}"
@@ -26,7 +23,6 @@ PANEL_PASSWORD="$PANEL_PASSWORD" python3 "$REPO/setup/configure-panel.py" \
 sudo install -m 640 -o k3sgui -g k3sgui "$TMP" /opt/k3sgui/kontrol.py
 sudo install -m 644 -o k3sgui -g k3sgui "$REPO/kontrol/index.html" /opt/k3sgui/index.html
 
-# the sudo wrapper reads the manifests from this folder
 sed "s#^MANIFEST=.*#MANIFEST=${REPO}#" "$REPO/kontrol/k3sgui-aksi.sh" > "$TMP"
 sudo install -m 750 -o root -g root "$TMP" /usr/local/sbin/k3sgui-aksi
 echo 'k3sgui ALL=(root) NOPASSWD: /usr/local/sbin/k3sgui-aksi' | sudo tee /etc/sudoers.d/k3sgui >/dev/null

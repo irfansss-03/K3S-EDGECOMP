@@ -1,6 +1,4 @@
 #!/bin/bash
-# Install the K3s SERVER (control plane). Run on the Pi named "sirpannpi".
-# The server is tainted so application Pods only run on the agents.
 set -euo pipefail
 
 K3S_VERSION="${K3S_VERSION:-v1.37.2+k3s1}"

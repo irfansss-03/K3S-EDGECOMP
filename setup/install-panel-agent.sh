@@ -1,6 +1,4 @@
 #!/bin/bash
-# Let the control panel stop/start K3s and read the temperature on this agent.
-# Run on EACH agent as the agent user (not root). install-panel.sh prints the exact command.
 set -euo pipefail
 
 : "${SERVER_IP:?set SERVER_IP=<server-ip>}"

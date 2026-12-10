@@ -1,6 +1,4 @@
 #!/bin/bash
-# Run ONCE on each agent Pi, before install-agent.sh, then reboot.
-# Raspberry Pi OS disables the memory cgroup by default; K3s (containerd) needs it.
 set -euo pipefail
 
 FILE=/boot/firmware/cmdline.txt

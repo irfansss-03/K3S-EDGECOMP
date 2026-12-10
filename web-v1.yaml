@@ -216,7 +216,6 @@ data:
         timerAlur[i] = setTimeout(function () { el('a' + i).classList.remove('nyala'); }, 260);
       }
 
-      /* ================= 3D ================= */
       var T = window.THREE, scene, camera, renderer, wadah = el('panggung');
       var laju = 1, papan = {}, paket = [], aliran = [], putar = [], sudutX = 0, sudutY = 0, diputar = false, px = 0, py = 0;
       var P = {}, KURVA = {}, texGlow;
@@ -303,10 +302,8 @@ data:
         glow(0xff4fd8, 4, .28, g);
         var t = label('Laptop', 'browser kamu', '#ff4fd8', 3.7, 3.0); t.position.y = -1.7; g.add(t);
       }
-      /* ikon laptop tambahan buat tiap device LAIN yang buka panel ini (bukan diri sendiri) */
       var perangkatLain = {}, perangkatLainTanda = null;
       function posisiPerangkat(i, total) {
-        /* disebar melingkar biar jaraknya selalu cukup jauh (lebih dari lebar model ~1.5) berapa pun jumlah device */
         var sudut = (i / Math.max(1, total)) * Math.PI * 2, r = 3.4;
         return P.laptop.clone().add(v3(Math.cos(sudut) * r - 1.2, -1.9, Math.sin(sudut) * r + 2.6));
       }
@@ -432,7 +429,7 @@ data:
         wadah.addEventListener('pointercancel', function () { diputar = false; });
         wadah.addEventListener('pointermove', function (e) {
           if (!diputar) return;
-          sudutX = sudutX - (e.clientX - px) * .005;                              /* bebas muter 360 derajat */
+          sudutX = sudutX - (e.clientX - px) * .005;
           sudutY = Math.max(-1.45, Math.min(1.45, sudutY + (e.clientY - py) * .003));
           px = e.clientX; py = e.clientY;
         });
@@ -446,7 +443,6 @@ data:
         if (!w || !h) return;
         renderer.setSize(w, h); camera.aspect = w / h;
         var lebar = window.innerWidth > 760;
-        /* sisakan ruang untuk panel kanan, header, dan footer */
         var pakai = document.body.classList.contains('kontrol');
         var kiri = lebar && pakai ? 250 : 0;
         var kanan = lebar ? (pakai ? 250 : 276) : 0, atas = lebar ? 84 : 0, bawah = lebar ? 76 : 0;
@@ -498,8 +494,7 @@ data:
         if (!renderer || !p || !p.tujuan || paket.length > 9) return;
         paket.push({ s: amplop('#ffd166', 'REQ'), nama: nama, t: 0, balik: false, versi: p.versi });
       }
-      /* sama kayak kirimPaket, tapi berangkat dari ikon laptop device LAIN (bukan laptop utama) --
-         dipakai relay req_feed supaya kelihatan device lain juga beneran ngirim request */
+
       function kirimPaketLain(idDev, nama) {
         var p = pods.get(nama), dev = perangkatLain[idDev];
         if (!renderer || !p || !p.tujuan || !dev || paket.length > 9) return;
@@ -537,7 +532,6 @@ data:
           var k = paket[i], tuju = k.nama ? pods.get(k.nama) : null;
           k.t += dt * laju * (k.nama ? (k.balik ? .95 : .7) : .9);
           if (!k.nama) {
-            /* request gagal: berhenti di depan server, berkedip, lalu hilang */
             var u = Math.min(1, k.t), batas = LAMA[0] + LAMA[1];
             if (u < batas) {
               if (u < LAMA[0]) KURVA.satu.getPoint(u / LAMA[0], k.s.position);
@@ -578,7 +572,6 @@ data:
         });
       }
 
-      /* ================= mode kontrol (hanya di web kontrol port 8080) ================= */
       var kontrol = false, token = '', cluster = null, catatanTerakhir = -1, statusNode = {}, apiTadi = true;
       var kotakNode = {}, mengirim = {};
 
@@ -669,13 +662,12 @@ data:
       }
       function kirimAksi(data, tanya) {
         var kunci = data.node || 'web';
-        if (mengirim[kunci]) return;                       /* cegah klik ganda terkirim berkali-kali */
+        if (mengirim[kunci]) return;
         if (tanya && !window.confirm(tanya)) return;
         mengirim[kunci] = true; perbaruiTombol();
         fetch('/api/aksi', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token }, body: JSON.stringify(data) })
           .then(function (r) { return r.json().then(function (j) { if (!r.ok) catat('Ditolak: ' + j.pesan); }); })
           .catch(function () { catat('Server kontrol tidak menjawab'); })
-          /* jeda singkat supaya status berikutnya sudah memuat hasil aksi */
           .finally(function () { setTimeout(function () { delete mengirim[kunci]; perbaruiTombol(); }, 1800); });
       }
       function sedangSibuk(n) { return !cluster || !!mengirim[n] || cluster.sibuk.indexOf(n) >= 0; }
@@ -683,7 +675,6 @@ data:
         var d = cluster.diminta[n];
         return (d && d.apa === 'mati') || (cluster.api_ok && cluster.nodes[n] !== 'Ready');
       }
-      /* kotak node dibuat sekali saja; selanjutnya hanya isinya yang diubah, supaya klik tidak hilang */
       function buatKotakNode() {
         var daftar = el('daftarNode');
         [SERVER_NAMA].concat(Object.keys(AGEN)).forEach(function (n) {
@@ -757,7 +748,7 @@ data:
           el('angkaHPA').innerHTML = 'CPU: HPA belum terpasang';
           return;
         }
-        var skala = hpa.target * 2;  // target selalu digambar di tengah bar (50%)
+        var skala = hpa.target * 2;
         el('garisBarHPA').style.left = '50%';
         if (hpa.sekarang == null) {
           el('isiBarHPA').style.width = '0%';
@@ -794,7 +785,7 @@ data:
       }
       function terapkanStatus(d) {
         token = d.token;
-        if (d.memuat) return;                              /* data belum segar: jangan menyimpulkan apa pun */
+        if (d.memuat) return;
         cluster = d;
         var tanpaNode = d.api_ok ? d.pods.filter(function (x) { return !x.node; }).length : 0;
         el('menunggu').textContent = tanpaNode ? tanpaNode + ' Pod menunggu node (Pending): belum ada agent yang bisa ditempati.' : '';
@@ -854,19 +845,15 @@ data:
             ambilStatus(); detakDevice();
           })
           .catch(function () {
-            /* di port kontrol, gagal di sini berarti gangguan sesaat: muat ulang, jangan jadi web biasa */
             if (location.port === '8080') { setTimeout(function () { location.reload(); }, 3000); return; }
-            /* web biasa (Nginx di K3s): tampilkan tombol menuju panel kontrol di server */
             var a = el('keKontrol'); a.href = 'http://' + location.hostname + ':8080/'; a.hidden = false;
           });
       }
 
-      /* ================= panel ================= */
       var barisPod = new Map(), tandaDaftar = null;
       function perbaruiPanel() {
         var nodes = new Set(), versi = new Set(), daftar = el('daftar'), siap = 0;
         var nama2 = Array.from(pods.keys()).sort();
-        /* daftar hanya dibangun ulang kalau isinya berubah; angka request cukup diperbarui di tempat */
         var tandaBaru = JSON.stringify(nama2.map(function (n) { var p = pods.get(n); return [n, p.node, p.versi, p.keadaan]; }));
         if (tandaBaru !== tandaDaftar) {
           tandaDaftar = tandaBaru; daftar.textContent = ''; barisPod.clear();
@@ -886,7 +873,6 @@ data:
         nama2.forEach(function (nama) {
           var p = pods.get(nama);
           barisPod.get(nama).textContent = p.node + ' \u00b7 v' + p.versi + ' \u00b7 ' + p.jumlah + ' request' + (kontrol && p.keadaan && !p.pakai ? ' \u00b7 ' + p.keadaan : '');
-          /* di mode kontrol, Pod yang sekarat tidak ikut dihitung */
           if (!kontrol || p.pakai) { siap++; nodes.add(p.node); versi.add(p.versi); }
         });
         el('nPod').textContent = siap; el('nNode').textContent = nodes.size; el('nReq').textContent = total;
@@ -897,7 +883,6 @@ data:
         document.documentElement.style.setProperty('--aksen', warna(v[v.length - 1]));
       }
 
-      /* ================= request ke Pod ================= */
       function terima(d) {
         var p = pods.get(d.pod);
         if (!p && kontrol) { total++; return; }
@@ -959,7 +944,6 @@ data:
         if (!document.hidden) { var kini = Date.now(); pods.forEach(function (p) { p.terakhir = kini; }); }
       });
 
-      /* sensor ESP32+DHT22 lewat edge-api (proxy Nginx /api/sensor), terpisah dari simulasi Pod */
       function ambilSensor() {
         if (document.hidden) { setTimeout(ambilSensor, 1000); return; }
         fetch('/api/sensor?t=' + Date.now(), { cache: 'no-store' })
@@ -984,7 +968,6 @@ data:
         if (!siapkan3D()) el('gagal').style.display = 'flex';
         ambilSensor(); cekMode().then(minta);
       }
-      /* tunggu font sebentar supaya label di kanvas memakai font yang sama */
       var sudah = false, sekali = function () { if (!sudah) { sudah = true; mulaiSemua(); } };
       if (document.fonts && document.fonts.load) document.fonts.load("700 40px 'Space Grotesk'").then(sekali, sekali);
       setTimeout(sekali, 1500);

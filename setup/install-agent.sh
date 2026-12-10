@@ -1,7 +1,4 @@
 #!/bin/bash
-# Install the K3s AGENT (worker). Run on "raspberrypi-a" and "raspberrypi-b".
-# Usage: SERVER_IP=<server-ip> TOKEN=<token> bash setup/install-agent.sh
-# Optional: IFACE=eth0|wlan0 (default: interface of the default route)
 set -euo pipefail
 
 : "${SERVER_IP:?set SERVER_IP=<server-ip>}"

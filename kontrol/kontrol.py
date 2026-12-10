@@ -1,25 +1,14 @@
-"""Web kontrol cluster K3s. Berjalan di server (sirpannpi) sebagai service k3sgui.
-
-Alamat: http://<ip-server>:8080  (wajib login)
-Hak akses dibatasi: di server hanya lewat /usr/local/sbin/k3sgui-aksi, di agent hanya
-lewat perintah paksa /usr/local/sbin/k3sgui-agen. Tidak ada perintah bebas.
-"""
 import collections, json, os, re, secrets, signal, subprocess, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8080
-# Login sederhana untuk demo (ditulis langsung di kode, atas permintaan). Jangan bagikan berkas ini,
-# dan jangan pakai password ini untuk akun atau perangkat lain.
 LOGIN_USER = "admin"
 LOGIN_PASSWORD = "ganti-password-ini"
 UMUR_SESI = 8 * 3600
 WEB = "http://192.168.1.127:30080"
-# edge-api (dibuat teman) tidak bisa diresolve lewat nama Service "edge-api" dari sini, karena
-# kontrol.py jalan di host langsung (bukan di dalam Pod) -- pakai NodePort-nya, IP sama kayak WEB.
 EDGE_API = WEB.rsplit(":", 1)[0] + ":30081"
 NAMA_SERVER = "sirpannpi"
 HOST_SAH = {f"{h}:{PORT}" for h in ("192.168.1.127", "sirpannpi", "sirpannpi.local", "localhost", "127.0.0.1")}
-# Nama domain tambahan (mis. lewat Cloudflare Tunnel), satu per baris. Berkas ini boleh tidak ada.
 BERKAS_DOMAIN = "/etc/k3sgui.domain"
 try:
     with open(BERKAS_DOMAIN, encoding="utf-8") as f:
@@ -45,12 +34,9 @@ def perintah_agen(node, kata):
             "-o", f"UserKnownHostsFile={KNOWN_HOSTS}", "-o", "StrictHostKeyChecking=yes", AGEN[node], kata]
 
 
-# ---------- status asli dari API Kubernetes ----------
 status = {"api_ok": False, "nodes": {}, "pods": [], "replicas": 0, "waktu": 0.0}
 kunci_status = threading.Lock()
 
-# ---------- generator beban HTTP asli, buat memicu HPA (bukan dikirim lewat sudo:
-# cuma curl ke web sendiri, hak akses biasa k3sgui sudah cukup) ----------
 MAKS_PARALEL_BEBAN = 60
 beban = {"p": None, "n": 0}
 kunci_beban = threading.Lock()
@@ -84,11 +70,10 @@ def stop_beban():
     tulis("stress test dihentikan")
 
 
-# ---------- hitung device yang lagi buka panel, + kirim N request sekali jalan ----------
 PENGUNJUNG_TTL = 8.0
-MAKS_KIRIM_N = 50000  # batas maksimal request per klik tombol "Kirim request"
-KONKUREN_KIRIM = 500   # berapa curl boleh jalan BARENGAN per klik -- diuji sampai sini server ~51% CPU/61% memori
-pengunjung = {}  # id_perangkat -> waktu heartbeat terakhir
+MAKS_KIRIM_N = 50000
+KONKUREN_KIRIM = 500
+pengunjung = {}
 kunci_pengunjung = threading.Lock()
 
 
@@ -98,7 +83,6 @@ def catat_kunjungan(id_perangkat):
 
 
 def daftar_pengunjung():
-    """Buang yang sudah basi (tidak heartbeat), kembalikan daftar id yang masih aktif."""
     kini = time.time()
     with kunci_pengunjung:
         basi = [k for k, t in pengunjung.items() if kini - t > PENGUNJUNG_TTL]
@@ -115,7 +99,7 @@ def kirim_n(n, siapa=""):
     def jalan():
         skrip = (f"seq {n} | xargs -P {KONKUREN_KIRIM} -I{{}} "
                  "curl -s -o /dev/null -w '%{http_code}\\n' --max-time 3 http://localhost:30080/")
-        batas = max(60, int(n / KONKUREN_KIRIM) * 3 + 60)  # perkiraan waktu kasar + jeda aman
+        batas = max(60, int(n / KONKUREN_KIRIM) * 3 + 60)
         try:
             r = subprocess.run(["bash", "-c", skrip], capture_output=True, text=True, timeout=batas)
             kode = r.stdout.split()
@@ -130,8 +114,6 @@ def kirim_n(n, siapa=""):
     threading.Thread(target=jalan, daemon=True).start()
 
 
-# ---------- relay event request antar-device (biar animasi amplop device lain kelihatan
-# di layar device lain juga -- tiap browser cuma tau request-nya sendiri tanpa ini) ----------
 MAKS_EVENT_REQ = 300
 req_feed = collections.deque(maxlen=MAKS_EVENT_REQ)
 req_seq = 0
@@ -182,8 +164,7 @@ def urai(baris):
 
 terakhir_dilihat = 0.0
 
-# ---------- suhu CPU per Raspberry Pi (server dibaca lokal, agent lewat SSH) ----------
-suhu = {}  # nama_node -> derajat Celsius
+suhu = {}
 kunci_suhu = threading.Lock()
 
 
@@ -210,7 +191,6 @@ def pantau():
 
 
 def pantau_suhu_agen():
-    """Jalan di thread terpisah karena lewat SSH (lebih lambat dari status kubectl)."""
     while True:
         for node in AGEN:
             try:
@@ -221,29 +201,24 @@ def pantau_suhu_agen():
                         suhu[node] = round(int(angka) / 1000, 1)
             except Exception as e:
                 print(f"suhu {node}:", e)
-            time.sleep(1)  # jeda antar-agent, jangan tembak SSH barengan
+            time.sleep(1)
         time.sleep(4)
 
 
-# ---------- aksi ----------
 catatan = []
 nomor_catatan = 0
-# kunci sibuk per sasaran: aksi yang lama pada satu node tidak boleh memblokir tombol lain
 KUNCI_AKSI = {nama: threading.Lock() for nama in ["web", NAMA_SERVER, *AGEN]}
-# node -> ("mati" | "hidup", waktu). Dipakai untuk menjelaskan jeda sebelum API menyadari perubahan.
 diminta = {}
 TUNGGU_PULIH, TUNGGU_POD, SELANG_CEK = 120, 120, 3
 
 
 def sasaran(d):
-    """Daftar kunci yang dibutuhkan satu permintaan."""
     if d.get("aksi") == "pulihkan":
         return list(KUNCI_AKSI)
     return [d["node"]] if d.get("aksi") in ("matikan", "hidupkan") else ["web"]
 
 
 def ambil_kunci(nama):
-    """Ambil semua kunci sekaligus, atau tidak sama sekali."""
     terpegang = []
     for n in nama:
         if not KUNCI_AKSI[n].acquire(blocking=False):
@@ -266,12 +241,10 @@ def tulis(teks):
 
 
 def keterangan_diminta(nodes, api_ok):
-    """Buang catatan yang sudah tidak relevan, lalu kembalikan sisanya untuk ditampilkan."""
     hasil = {}
     for node, (apa, sejak) in list(diminta.items()):
         umur = time.time() - sejak
         siap = api_ok and (node == NAMA_SERVER or nodes.get(node) == "Ready")
-        # "hidup": selesai begitu node siap. "mati": kalau 100 detik kemudian masih siap, ia menyala lagi dari luar panel
         if siap and ((apa == "hidup" and umur > 6) or (apa == "mati" and umur > 100)):
             diminta.pop(node, None)
         else:
@@ -280,7 +253,6 @@ def keterangan_diminta(nodes, api_ok):
 
 
 def susun(d):
-    """Ubah permintaan web menjadi (judul, daftar argumen). Tanpa shell, dan nilainya divalidasi."""
     aksi = d.get("aksi")
     with kunci_status:
         pods, replicas = list(status["pods"]), status["replicas"]
@@ -321,7 +293,6 @@ def susun(d):
 
 
 def satu_perintah(judul, perintah):
-    """Jalankan satu perintah dan catat hasilnya. Mengembalikan True kalau berhasil."""
     tulis("$ " + judul)
     print("aksi:", judul, flush=True)
     try:
@@ -364,7 +335,6 @@ def pod_siap(s):
 
 
 def pulihkan():
-    """Tombol penyelamat demo: hidupkan semua, tunggu Ready, lalu kembalikan web ke kondisi awal."""
     tulis("PULIHKAN: menghidupkan server dan semua agent")
     if satu_perintah("[server] systemctl start k3s", perintah_server("server-hidupkan")):
         diminta[NAMA_SERVER] = ("hidup", time.time())
@@ -399,16 +369,15 @@ def jalankan(judul, perintah, kunci, permintaan):
             pulihkan()
         elif satu_perintah(judul, perintah) and permintaan.get("aksi") in ("matikan", "hidupkan"):
             diminta[permintaan["node"]] = ("mati" if permintaan["aksi"] == "matikan" else "hidup", time.time())
-    except Exception as e:  # kunci harus tetap lepas, dan kegagalan harus terlihat di panel
+    except Exception as e:
         print("aksi gagal:", repr(e), flush=True)
         tulis(f"GAGAL: {e}")
     finally:
         lepas(kunci)
 
 
-# ---------- login ----------
-sesi = {}  # kode sesi -> waktu kedaluwarsa
-gagal_login = {}  # alamat IP -> (jumlah gagal, dikunci sampai)
+sesi = {}
+gagal_login = {}
 
 HALAMAN_LOGIN = """<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -436,14 +405,13 @@ HALAMAN_LOGIN = """<!doctype html>
 </form></body></html>"""
 
 
-# ---------- web ----------
 class Server(ThreadingHTTPServer):
-    request_queue_size = 32  # bawaan 5 terlalu kecil untuk halaman yang meminta data terus-menerus
+    request_queue_size = 32
 
 
 class Penangan(BaseHTTPRequestHandler):
-    timeout = 15  # koneksi yang diam tidak boleh menahan thread selamanya
-    server_version = "k3sgui"  # jangan bocorkan versi Python/BaseHTTP persis ke internet
+    timeout = 15
+    server_version = "k3sgui"
     sys_version = ""
 
     def log_message(self, *a):
@@ -455,7 +423,6 @@ class Penangan(BaseHTTPRequestHandler):
         self.send_header("Content-Type", jenis)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        # header pengaman standar: klik-bajak, sniff MIME, bocor Referer, dan skrip pihak ketiga
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -486,7 +453,6 @@ class Penangan(BaseHTTPRequestHandler):
         self.kirim(303, b"", "text/plain", [("Location", "/"), ("Set-Cookie", cookie)])
 
     def alamat_pengunjung(self):
-        # lewat tunnel, semua koneksi datang dari server sendiri; alamat asli ada di header Cloudflare
         ip = self.client_address[0]
         if ip in ("127.0.0.1", "192.168.1.127"):
             return self.headers.get("CF-Connecting-IP", ip)[:64]
@@ -546,9 +512,8 @@ class Penangan(BaseHTTPRequestHandler):
             terakhir_dilihat = time.time()
             with kunci_status:
                 s = dict(status)
-            # data basi (panel baru dibuka, atau kubectl lambat) bukan berarti server mati
             memuat = time.time() - s.pop("waktu") > 20
-            s.pop("suhu_server", None)  # internal saja; suhu asli digabung dari dict suhu{} di bawah
+            s.pop("suhu_server", None)
             with kunci_suhu:
                 suhu_kini = dict(suhu)
             s.update(mode="kontrol", token=TOKEN, memuat=memuat, catatan=catatan[-20:],

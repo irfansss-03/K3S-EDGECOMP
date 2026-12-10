@@ -22,7 +22,6 @@ spec:
       labels:
         app: mosquitto
     spec:
-      # Berjalan di worker agent (raspberrypi-a / raspberrypi-b); otomatis pindah jika satu agent mati.
       terminationGracePeriodSeconds: 5
       tolerations:
         - key: node.kubernetes.io/not-ready
@@ -94,7 +93,6 @@ metadata:
   name: edge-api-kode
 data:
   edge_api.py: |
-    """Subscriber MQTT & Edge API untuk telemetry ESP32 + DHT22."""
     from collections import deque
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import json

@@ -1,4 +1,3 @@
-"""Write a copy of kontrol.py with this cluster's addresses and password. Used by install-panel.sh."""
 import os
 import re
 import sys
@@ -19,7 +18,6 @@ def replace_line(name, value):
 
 replace_line("LOGIN_PASSWORD", repr(password))
 replace_line("AGEN", repr({"raspberrypi-a": f"{agent_user}@{agent_a}", "raspberrypi-b": f"{agent_user}@{agent_b}"}))
-# 192.168.1.127 is the placeholder server address in the repository copy
 code = code.replace("192.168.1.127", server_ip)
 
 with open(target, "w", encoding="utf-8") as f:
