@@ -1,26 +1,24 @@
 #!/bin/bash
-# Pasang K3s sebagai SERVER (control-plane). Jalankan di Raspberry Pi yang akan
-# jadi otak cluster (di posttest ini: "sirpannpi").
-#
-# Server sengaja TIDAK ikut menjalankan Pod aplikasi (lihat taint di bawah) --
-# dia cuma mengatur, Pod web yang sesungguhnya jalan di node agent.
+# Install the K3s SERVER (control plane). Run on the Pi named "sirpannpi".
+# The server is tainted so application Pods only run on the agents.
 set -euo pipefail
 
-# Ganti ke alamat Tailscale/LAN server kamu sendiri (dipakai di sertifikat TLS
-# supaya agent & panel kontrol tetap bisa konek walau lewat jaringan itu).
-TLS_SAN="${TLS_SAN:-$(hostname -I | awk '{print $1}')}"
+K3S_VERSION="${K3S_VERSION:-v1.37.2+k3s1}"
+SERVER_IP="${SERVER_IP:-$(hostname -I | awk '{print $1}')}"
 
-curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server \
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server \
   --node-name $(hostname) \
-  --tls-san ${TLS_SAN} \
+  --tls-san ${SERVER_IP} \
   --disable traefik \
-  --disable servicelb" sh -
+  --disable servicelb \
+  --kube-controller-manager-arg node-monitor-grace-period=15s" sh -
 
-# Taint supaya node ini TIDAK PERNAH kebagian Pod aplikasi -- murni control-plane.
+echo "Waiting for the node to register..."
+until sudo k3s kubectl get node "$(hostname)" >/dev/null 2>&1; do sleep 3; done
 sudo k3s kubectl taint node "$(hostname)" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
 
 echo
-echo "Server siap. Token buat join agent (JAGA KERAHASIAANNYA):"
-sudo cat /var/lib/rancher/k3s/server/node-token
-echo
-echo "IP server (dipakai agent & panel kontrol): ${TLS_SAN}"
+echo "Server ready."
+echo "SERVER_IP=${SERVER_IP}"
+echo "TOKEN=$(sudo cat /var/lib/rancher/k3s/server/node-token)"
+echo "Keep the token private."

@@ -1,21 +1,19 @@
 #!/bin/bash
-# Jalankan SEKALI di tiap Raspberry Pi 5 yang akan jadi agent, SEBELUM install-agent.sh.
-# Mengaktifkan cgroup memory (dimatikan secara default di Raspberry Pi OS / Debian 13
-# "trixie"), yang dibutuhkan containerd/K3s untuk membatasi memori tiap Pod.
+# Run ONCE on each agent Pi, before install-agent.sh, then reboot.
+# Raspberry Pi OS disables the memory cgroup by default; K3s (containerd) needs it.
 set -euo pipefail
 
-BERKAS=/boot/firmware/cmdline.txt
-TANDA=" cgroup_memory=1 cgroup_enable=memory"
+FILE=/boot/firmware/cmdline.txt
+FLAGS=" cgroup_memory=1 cgroup_enable=memory"
 
-if grep -q "cgroup_memory=1" "$BERKAS"; then
-  echo "cgroup memory sudah aktif, tidak ada yang diubah."
+if grep -q "cgroup_memory=1" "$FILE"; then
+  echo "Memory cgroup already enabled, nothing to change."
   exit 0
 fi
 
-sudo cp "$BERKAS" "${BERKAS}.bak-k3s"
-sudo sed -i "1s/\$/${TANDA}/" "$BERKAS"
-echo "Isi $BERKAS sekarang (harus tetap SATU baris):"
-cat "$BERKAS"
+sudo cp "$FILE" "${FILE}.bak-k3s"
+sudo sed -i "1s/\$/${FLAGS}/" "$FILE"
+echo "$FILE now reads (it must stay ONE line):"
+cat "$FILE"
 echo
-echo "Cadangan disimpan di ${BERKAS}.bak-k3s. Reboot sekarang untuk menerapkan:"
-echo "  sudo reboot"
+echo "Backup saved to ${FILE}.bak-k3s. Now reboot:  sudo reboot"
